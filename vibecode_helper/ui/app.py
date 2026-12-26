@@ -1,9 +1,11 @@
 import json
+import re
 import uuid
 from pathlib import Path
 from tkinter import filedialog
 import customtkinter as ctk
 from loguru import logger
+from ..clipboard_files import cleanup_copies_dir
 
 from ..config import (
     DEFAULT_GLOBAL_EXCLUDES,
@@ -12,16 +14,20 @@ from ..config import (
     get_resource_path,
     is_frozen_exe,
 )
+from ..history import HistoryManager
 from ..logger_setup import ensure_gitignore, setup_logger
 from .tab_context import ContextTabMixin
 from .tab_main import MainTabMixin
 from .tab_settings import SettingsTabMixin
+from .tab_tokens import TokensTabMixin
 
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("blue")
 
 
-class CodePasterApp(ctk.CTk, MainTabMixin, ContextTabMixin, SettingsTabMixin):
+class CodePasterApp(
+    ctk.CTk, MainTabMixin, ContextTabMixin, TokensTabMixin, SettingsTabMixin
+):
     def __init__(self):
         super().__init__()
 
@@ -43,21 +49,28 @@ class CodePasterApp(ctk.CTk, MainTabMixin, ContextTabMixin, SettingsTabMixin):
         self.font_family = "Consolas"
         self.font_size = 15
         self.appearance_mode = "dark"
+        self.history_limit = 10
+        self.window_geometry: str | None = None
         self._hint_after_id = None
 
         self.presets: list[dict] = []
         self.global_excludes: list[str] = []
         self.load_presets_config()
 
+        self.history = HistoryManager(max_items=self.history_limit)
+
         setup_logger(self.app_dir, self.session_id)
 
         self.title(f"VibeCode Helper [{self.session_id}]")
-        self.geometry("760x435")
-        self.minsize(680, 385)
+        self.minsize(720, 400)
+        self.apply_saved_geometry()
         self.apply_window_icon()
 
         self.setup_ui()
         self.bind_universal_hotkeys()
+
+        # Перехватываем закрытие окна для сохранения размеров и позиции
+        self.protocol("WM_DELETE_WINDOW", self.on_closing)
 
         mode_str = "EXE (боевой режим)" if is_frozen_exe() else "DEV (.py)"
         logger.info(f"Запуск утилиты [{mode_str}]. Корень: {self.project_root}")
@@ -65,6 +78,45 @@ class CodePasterApp(ctk.CTk, MainTabMixin, ContextTabMixin, SettingsTabMixin):
         self.log(f"[КОРЕНЬ] {self.project_root}")
 
         self.sync_gitignore()
+
+    def apply_saved_geometry(self):
+        """Восстанавливает сохранённые размеры и позицию окна с проверкой границ экрана."""
+        default_geom = "820x460"
+        if not self.window_geometry:
+            self.geometry(default_geom)
+            return
+
+        match = re.match(r"^(\d+)x(\d+)\+(-?\d+)\+(-?\d+)$", self.window_geometry)
+        if not match:
+            self.geometry(default_geom)
+            return
+
+        w, h, x, y = map(int, match.groups())
+        w = max(720, w)
+        h = max(400, h)
+
+        # Защита от ухода окна за пределы экрана (например, при отключении второго монитора)
+        screen_w = self.winfo_screenwidth()
+        screen_h = self.winfo_screenheight()
+        if x < -w + 80 or x > screen_w - 80:
+            x = 100
+        if y < 0 or y > screen_h - 80:
+            y = 100
+
+        self.geometry(f"{w}x{h}+{x}+{y}")
+
+    def on_closing(self):
+        """Сохраняет текущую геометрию окна и удаляет временную папку copies/ перед выходом."""
+        try:
+            cleanup_copies_dir(self.app_dir)
+            if self.state() == "normal":
+                self.window_geometry = self.geometry()
+                self.save_presets_config()
+                logger.info(f"Завершение сессии. Сохранена геометрия окна: {self.window_geometry}")
+        except Exception as e:
+            logger.warning(f"Не удалось сохранить геометрию при закрытии: {e}")
+        finally:
+            self.destroy()
 
     def sync_gitignore(self):
         try:
@@ -82,6 +134,8 @@ class CodePasterApp(ctk.CTk, MainTabMixin, ContextTabMixin, SettingsTabMixin):
                 self.presets = data.get("presets", DEFAULT_PRESETS)
                 self.global_excludes = data.get("global_excludes", DEFAULT_GLOBAL_EXCLUDES)
                 self.appearance_mode = data.get("appearance_mode", "dark")
+                self.history_limit = int(data.get("history_limit", 10))
+                self.window_geometry = data.get("window_geometry")
                 ctk.set_appearance_mode(self.appearance_mode)
                 return
             except Exception:
@@ -95,6 +149,8 @@ class CodePasterApp(ctk.CTk, MainTabMixin, ContextTabMixin, SettingsTabMixin):
             "presets": self.presets,
             "global_excludes": self.global_excludes,
             "appearance_mode": self.appearance_mode,
+            "history_limit": self.history_limit,
+            "window_geometry": self.window_geometry,
         }
         try:
             self.presets_file.write_text(
@@ -121,16 +177,24 @@ class CodePasterApp(ctk.CTk, MainTabMixin, ContextTabMixin, SettingsTabMixin):
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(0, weight=1)
 
-        self.tabview = ctk.CTkTabview(self, corner_radius=8)
+        self.tabview = ctk.CTkTabview(
+            self, corner_radius=8, command=self.on_tab_changed
+        )
         self.tabview.grid(row=0, column=0, padx=12, pady=(6, 12), sticky="nsew")
 
         self.tab_main = self.tabview.add("Главная")
         self.tab_context = self.tabview.add("📦 Контекст")
+        self.tab_tokens = self.tabview.add("📊 Токены")
         self.tab_settings = self.tabview.add("⚙ Настройки")
 
         self.build_main_tab()
         self.build_context_tab()
+        self.build_tokens_tab()
         self.build_settings_tab()
+
+    def on_tab_changed(self):
+        if self.tabview.get() != "📊 Токены":
+            self.clear_token_analyzer()
 
     def bind_universal_hotkeys(self):
         def keypress(event):
@@ -158,7 +222,9 @@ class CodePasterApp(ctk.CTk, MainTabMixin, ContextTabMixin, SettingsTabMixin):
 
     def apply_fonts(self):
         self.path_entry.configure(font=(self.font_family, self.font_size))
-        self.log_box.configure(font=(self.font_family, max(11, self.font_size - 1)))
+        small_font = (self.font_family, max(11, self.font_size - 2))
+        self.log_box.configure(font=small_font)
+        self.token_textbox.configure(font=small_font)
 
     def toggle_pin(self):
         self.is_pinned = not self.is_pinned

@@ -7,25 +7,26 @@ class SettingsTabMixin:
     def build_settings_tab(self):
         self.tab_settings.grid_columnconfigure(0, weight=1)
 
+        # Карточка 1: Рабочая директория
         root_card = ctk.CTkFrame(
             self.tab_settings, fg_color=("gray88", "#242424"), corner_radius=8
         )
-        root_card.grid(row=0, column=0, padx=10, pady=(10, 6), sticky="ew")
+        root_card.grid(row=0, column=0, padx=10, pady=(8, 5), sticky="ew")
 
         ctk.CTkLabel(
             root_card,
             text="Рабочая директория (только на текущую сессию):",
             font=("Arial", 13, "bold"),
-        ).pack(anchor="w", padx=14, pady=(8, 4))
+        ).pack(anchor="w", padx=14, pady=(6, 3))
 
         dir_row = ctk.CTkFrame(root_card, fg_color="transparent")
-        dir_row.pack(fill="x", padx=14, pady=(2, 10))
+        dir_row.pack(fill="x", padx=14, pady=(2, 8))
 
         ctk.CTkButton(
             dir_row,
             text="📁 Выбрать папку",
             width=150,
-            height=32,
+            height=30,
             font=("Arial", 13),
             command=self.select_project_root,
         ).pack(side="left")
@@ -38,24 +39,25 @@ class SettingsTabMixin:
         )
         self.settings_root_label.pack(side="left", padx=12)
 
-        theme_card = ctk.CTkFrame(
+        # Карточка 2: Тема и глубина истории отката
+        mid_card = ctk.CTkFrame(
             self.tab_settings, fg_color=("gray88", "#242424"), corner_radius=8
         )
-        theme_card.grid(row=1, column=0, padx=10, pady=6, sticky="ew")
+        mid_card.grid(row=1, column=0, padx=10, pady=5, sticky="ew")
 
-        theme_row = ctk.CTkFrame(theme_card, fg_color="transparent")
-        theme_row.pack(fill="x", padx=14, pady=10)
+        theme_row = ctk.CTkFrame(mid_card, fg_color="transparent")
+        theme_row.pack(fill="x", padx=14, pady=(8, 4))
 
         ctk.CTkLabel(
             theme_row, text="Тема интерфейса:", font=("Arial", 13, "bold")
-        ).pack(side="left", padx=(0, 14))
+        ).pack(side="left", padx=(0, 12))
 
         self.theme_switch = ctk.CTkSegmentedButton(
             theme_row,
             values=["🌙 Тёмная", "☀ Светлая"],
-            width=220,
-            height=30,
-            font=("Arial", 13),
+            width=210,
+            height=28,
+            font=("Arial", 12),
             command=self.change_theme,
         )
         self.theme_switch.set(
@@ -63,36 +65,56 @@ class SettingsTabMixin:
         )
         self.theme_switch.pack(side="left")
 
+        hist_row = ctk.CTkFrame(mid_card, fg_color="transparent")
+        hist_row.pack(fill="x", padx=14, pady=(4, 8))
+
+        ctk.CTkLabel(
+            hist_row, text="Глубина истории (откат):", font=("Arial", 13, "bold")
+        ).pack(side="left", padx=(0, 12))
+
+        self.history_slider = ctk.CTkSlider(
+            hist_row,
+            from_=3,
+            to=50,
+            number_of_steps=47,
+            width=190,
+            command=self.change_history_limit,
+        )
+        self.history_slider.set(self.history_limit)
+        self.history_slider.pack(side="left", padx=(0, 10))
+
+        self.history_limit_label = ctk.CTkLabel(
+            hist_row,
+            text=f"{self.history_limit} действ.",
+            font=("Arial", 13, "bold"),
+        )
+        self.history_limit_label.pack(side="left")
+
+        # Карточка 3: Настройки шрифта
         font_card = ctk.CTkFrame(
             self.tab_settings, fg_color=("gray88", "#242424"), corner_radius=8
         )
-        font_card.grid(row=2, column=0, padx=10, pady=6, sticky="ew")
-
-        ctk.CTkLabel(
-            font_card,
-            text="Внешний вид текста:",
-            font=("Arial", 13, "bold"),
-        ).pack(anchor="w", padx=14, pady=(8, 4))
+        font_card.grid(row=2, column=0, padx=10, pady=5, sticky="ew")
 
         controls_row = ctk.CTkFrame(font_card, fg_color="transparent")
-        controls_row.pack(fill="x", padx=14, pady=(2, 12))
+        controls_row.pack(fill="x", padx=14, pady=8)
 
         ctk.CTkLabel(
-            controls_row, text="Стиль шрифта:", font=("Arial", 13)
+            controls_row, text="Шрифт:", font=("Arial", 13, "bold")
         ).pack(side="left", padx=(0, 8))
 
         self.font_menu = ctk.CTkOptionMenu(
             controls_row,
             values=["Consolas", "Courier New", "Segoe UI", "Arial"],
-            width=140,
-            height=30,
+            width=135,
+            height=28,
             command=self.change_font_family,
         )
         self.font_menu.set(self.font_family)
-        self.font_menu.pack(side="left", padx=(0, 20))
+        self.font_menu.pack(side="left", padx=(0, 18))
 
         ctk.CTkLabel(
-            controls_row, text="Размер:", font=("Arial", 13)
+            controls_row, text="Размер:", font=("Arial", 13, "bold")
         ).pack(side="left", padx=(0, 8))
 
         self.font_slider = ctk.CTkSlider(
@@ -100,7 +122,7 @@ class SettingsTabMixin:
             from_=12,
             to=22,
             number_of_steps=10,
-            width=170,
+            width=160,
             command=self.change_font_size,
         )
         self.font_slider.set(self.font_size)
@@ -117,3 +139,11 @@ class SettingsTabMixin:
         self.save_presets_config()
         label = "светлая" if self.appearance_mode == "light" else "тёмная"
         self.log(f"[INFO] Включена {label} тема оформления.")
+
+    def change_history_limit(self, value: float):
+        self.history_limit = int(round(value))
+        self.history_limit_label.configure(text=f"{self.history_limit} действ.")
+        self.history_header_label.configure(text=f"История изменений (до {self.history_limit}):")
+        self.history.set_limit(self.history_limit)
+        self.render_history_list()
+        self.save_presets_config()

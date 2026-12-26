@@ -12,6 +12,7 @@ DEFAULT_GLOBAL_EXCLUDES = [
     "node_modules",
     ".next",
     "dist",
+    "copies",
     "build",
     ".env",
     ".env.*",
