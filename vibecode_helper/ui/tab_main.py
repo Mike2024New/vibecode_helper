@@ -16,7 +16,7 @@ class MainTabMixin:
         self.tab_main.grid_columnconfigure(0, weight=1)
         self.tab_main.grid_rowconfigure(2, weight=1)
 
-        # --- Верхняя строка: Корень + Миникнопка копирования + Авто-ловушка + Компактный режим + Поверх ---
+        # --- Верхняя строка: Корень + Копировать + Пакет + Авто-ловушка + Мини + Поверх ---
         top_frame = ctk.CTkFrame(self.tab_main, fg_color="transparent")
         top_frame.grid(row=0, column=0, padx=8, pady=(4, 4), sticky="ew")
 
@@ -79,6 +79,19 @@ class MainTabMixin:
             command=self.toggle_auto_watch,
         )
         self.auto_watch_btn.pack(side="right", padx=(0, 6))
+
+        self.batch_mode_btn = ctk.CTkButton(
+            top_frame,
+            text="📦",
+            width=34,
+            height=30,
+            font=("Arial", 14),
+            fg_color=("gray78", "#3a3a3a"),
+            hover_color=("gray68", "#4a4a4a"),
+            text_color=("gray10", "white"),
+            command=self.toggle_batch_mode,
+        )
+        self.batch_mode_btn.pack(side="right", padx=(0, 6))
 
         self.entry_hint_label = ctk.CTkLabel(
             top_frame,

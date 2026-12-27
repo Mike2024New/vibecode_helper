@@ -1,7 +1,5 @@
-import re
 import uuid
 from pathlib import Path
-from tkinter import filedialog
 import customtkinter as ctk
 from loguru import logger
 
@@ -20,6 +18,7 @@ from .tab_main import MainTabMixin
 from .tab_prompts import PromptsTabMixin
 from .tab_settings import SettingsTabMixin
 from .tab_tokens import TokensTabMixin
+from .window_modes import WindowModesMixin
 from .window_state import WindowStateMixin
 
 ctk.set_appearance_mode("dark")
@@ -29,6 +28,7 @@ ctk.set_default_color_theme("blue")
 class CodePasterApp(
     ctk.CTk,
     WindowStateMixin,
+    WindowModesMixin,
     AutoWatchMixin,
     MainTabMixin,
     ContextTabMixin,
@@ -55,6 +55,7 @@ class CodePasterApp(
         self.is_pinned = False
         self.is_compact_mode = False
         self.is_auto_watch = False
+        self.is_batch_mode = False
         self._auto_watch_after_id = None
         self._last_clipboard_hash: str | None = None
         self._pulse_after_id = None
@@ -136,105 +137,12 @@ class CodePasterApp(
 
         self.mini_frame = build_mini_mode_frame(self)
 
-    def toggle_compact_mode(self):
-        """Переключает окно между полным видом и компактной плашкой «Вставить»."""
-        if not self.is_compact_mode:
-            self._full_geometry_backup = self.geometry()
-            self.is_compact_mode = True
-            self.tabview.grid_remove()
-            self.mini_frame.grid(row=0, column=0, padx=8, pady=8, sticky="nsew")
-            self.minsize(280, 102)
-
-            match = re.match(r"^\d+x\d+\+(-?\d+)\+(-?\d+)$", self._full_geometry_backup or "")
-            if match:
-                x, y = match.groups()
-                self.geometry(f"340x110+{x}+{y}")
-            else:
-                self.geometry("340x110")
-            self.log("[INFO] Включён компактный мини-режим.")
-        else:
-            self.is_compact_mode = False
-            self.mini_frame.grid_remove()
-            self.tabview.grid(row=0, column=0, padx=12, pady=(6, 12), sticky="nsew")
-            self.minsize(720, 400)
-
-            if self._full_geometry_backup:
-                self.geometry(self._full_geometry_backup)
-            else:
-                self.geometry("820x460")
-            self.log("[INFO] Возврат в полный режим.")
-
     def on_tab_changed(self):
         current_tab = self.tabview.get()
         if current_tab != "📊 Токены":
             self.clear_token_analyzer()
         if current_tab == "📦 Контекст":
             self.refresh_all_presets_stats()
-
-    def change_font_family(self, new_family: str):
-        self.font_family = new_family
-        self.apply_fonts()
-        self.save_presets_config()
-
-    def change_font_size(self, value: float):
-        self.font_size = int(round(value))
-        self.font_size_label.configure(text=f"{self.font_size} px")
-        self.apply_fonts()
-        self.save_presets_config()
-
-    def apply_fonts(self):
-        self.path_entry.configure(font=(self.font_family, self.font_size))
-        small_font = (self.font_family, max(11, self.font_size - 2))
-        self.log_box.configure(font=small_font)
-        self.token_textbox.configure(font=small_font)
-
-    def toggle_pin(self):
-        self.is_pinned = not self.is_pinned
-        self.attributes("-topmost", self.is_pinned)
-
-        if self.is_pinned:
-            btn_kwargs = {
-                "fg_color": "#2e7d32",
-                "hover_color": "#1b5e20",
-                "text_color": "white",
-            }
-            self.log("[INFO] Окно закреплено поверх всех окон.")
-        else:
-            btn_kwargs = {
-                "fg_color": ("gray78", "#3a3a3a"),
-                "hover_color": ("gray68", "#4a4a4a"),
-                "text_color": ("gray10", "white"),
-            }
-            self.log("[INFO] Закрепление окна снято.")
-
-        self.pin_btn.configure(**btn_kwargs)
-        if hasattr(self, "mini_pin_btn"):
-            self.mini_pin_btn.configure(**btn_kwargs)
-
-    def get_root_display_text(self) -> str:
-        if len(self.project_root) > 45:
-            return f"...{self.project_root[-42:]}"
-        return self.project_root
-
-    def select_project_root(self):
-        if self.is_pinned:
-            self.attributes("-topmost", False)
-
-        folder = filedialog.askdirectory(
-            title="Выберите временный корень проекта (только для этой сессии)",
-            initialdir=self.project_root,
-        )
-
-        if self.is_pinned:
-            self.attributes("-topmost", True)
-
-        if folder:
-            self.project_root = str(Path(folder).resolve())
-            self.root_label.configure(text=f"Корень: {self.get_root_display_text()}")
-            self.settings_root_label.configure(text=self.project_root)
-            self.log(f"[СЕССИЯ] Временный корень изменён: {self.project_root}")
-            logger.info(f"Пользователь временно сменил корень проекта на: {self.project_root}")
-            self.sync_gitignore()
 
     def log(self, message: str):
         self.log_box.configure(state="normal")
@@ -243,10 +151,11 @@ class CodePasterApp(
         self.log_box.configure(state="disabled")
 
         if hasattr(self, "mini_status_label"):
-            short_msg = message if len(message) <= 34 else message[:31] + "..."
+            first_line = message.splitlines()[0] if message else ""
+            short_msg = first_line if len(first_line) <= 34 else first_line[:31] + "..."
             color = (
                 ("#c62828", "#ef5350")
-                if ("[ОШИБКА]" in message or "[ПРЕДУПРЕЖДЕНИЕ]" in message)
+                if ("[ОШИБКА]" in first_line or "[ПРЕДУПРЕЖДЕНИЕ]" in first_line)
                 else ("#2e7d32", "#81c784")
             )
             self.mini_status_label.configure(text=short_msg, text_color=color)

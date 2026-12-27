@@ -5,12 +5,14 @@ from loguru import logger
 from ..file_ops import (
     clean_relative_path,
     delete_file_and_cleanup,
+    extract_all_tagged_blocks,
     extract_path_from_code_marker,
     is_clipboard_just_path,
     looks_like_file_path,
     resolve_safe_target,
     write_code_to_file,
 )
+from ..history import BatchItemSnapshot
 
 
 def compute_clipboard_hash(text: str) -> str:
@@ -39,10 +41,69 @@ def fill_path_from_clipboard(app):
         app.show_entry_hint("⚠ Нет пути в буфере")
 
 
+def _execute_batch_paste(app, normalized_clip: str, silent_if_no_marker: bool) -> bool:
+    """Разбирает и записывает все завершённые блоки из буфера обмена."""
+    limit = getattr(app, "marker_search_lines", 20)
+    blocks = extract_all_tagged_blocks(normalized_clip, file_search_window=limit)
+
+    if not blocks:
+        if not silent_if_no_marker:
+            app.show_entry_hint("⚠ В буфере нет тегов старта/конца файла")
+            app.log(
+                "[ПРЕДУПРЕЖДЕНИЕ] Включён пакетный режим 📦, но в буфере не найдено ни одного "
+                "завершённого блока файла!"
+            )
+        return False
+
+    batch_snapshots: list[BatchItemSnapshot] = []
+    log_lines: list[str] = []
+    errors: list[str] = []
+
+    for rel_path_str, code_to_write in blocks:
+        success, msg, action_type, old_raw = write_code_to_file(
+            app.project_root, rel_path_str, code_to_write
+        )
+        if success:
+            batch_snapshots.append(
+                BatchItemSnapshot(
+                    action_type=action_type,
+                    rel_path=rel_path_str,
+                    old_bytes=old_raw,
+                )
+            )
+            log_lines.append(f"  • {msg} [чтение мульти 📦]")
+        else:
+            errors.append(f"  • {msg} ({rel_path_str}) [чтение мульти 📦]")
+
+    if not batch_snapshots:
+        app.log("[ОШИБКА] Не удалось записать ни один файл из пакета:\n" + "\n".join(errors))
+        return False
+
+    app._last_clipboard_hash = compute_clipboard_hash(normalized_clip)
+    app.path_entry.delete(0, "end")
+    app.entry_hint_label.configure(text="")
+
+    auto_suffix = " [авто-ловушка ⚡]" if silent_if_no_marker else ""
+    header = f"[МУЛЬТИ-ВСТАВКА 📦] Записано файлов: {len(batch_snapshots)}{auto_suffix}"
+    full_log_msg = "\n".join([header] + log_lines + errors)
+
+    app.history.record_batch(
+        project_root=app.project_root,
+        items=batch_snapshots,
+        summary=header,
+    )
+    app.render_history_list()
+    if hasattr(app, "pulse_paste_buttons"):
+        app.pulse_paste_buttons()
+
+    app.log(full_log_msg)
+    return True
+
+
 def execute_paste_code(app, silent_if_no_marker: bool = False) -> bool:
     """
-    Записывает текст из буфера обмена в целевой файл (по полю ввода или по маркеру в коде).
-    В режиме silent_if_no_marker (для авто-ловушки) тихо игнорирует буфер без маркера.
+    Записывает текст из буфера обмена в целевой файл (или пакет файлов при включённом режиме 📦).
+    В режиме silent_if_no_marker (для авто-ловушки) тихо игнорирует буфер без тегов.
     """
     try:
         clipboard_content = app.clipboard_get()
@@ -57,6 +118,10 @@ def execute_paste_code(app, silent_if_no_marker: bool = False) -> bool:
         return False
 
     normalized_clip = clipboard_content.replace("\r\n", "\n")
+
+    if getattr(app, "is_batch_mode", False):
+        return _execute_batch_paste(app, normalized_clip, silent_if_no_marker)
+
     rel_path_str = "" if silent_if_no_marker else clean_relative_path(app.path_entry.get())
     from_marker = False
 
@@ -67,10 +132,9 @@ def execute_paste_code(app, silent_if_no_marker: bool = False) -> bool:
         )
         if not detected_path:
             if not silent_if_no_marker:
-                app.show_entry_hint(f"⚠ Путь не указан (нет маркера в первых {limit} стр.)")
+                app.show_entry_hint(f"⚠ Путь не указан (нет тегов в первых {limit} стр.)")
                 app.log(
-                    f"[ПРЕДУПРЕЖДЕНИЕ] Поле пути пустое, а маркер ~VibeCodeHelper.file:...~ "
-                    f"в первых {limit} строках кода не найден!"
+                    f"[ПРЕДУПРЕЖДЕНИЕ] Поле пути пустое, а блок тегов в первых {limit} строках не найден!"
                 )
             return False
 

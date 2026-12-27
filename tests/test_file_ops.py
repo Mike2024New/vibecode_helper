@@ -2,12 +2,20 @@ from pathlib import Path
 from vibecode_helper.file_ops import (
     clean_relative_path,
     delete_file_and_cleanup,
+    extract_all_tagged_blocks,
     extract_path_from_code_marker,
     is_clipboard_just_path,
     looks_like_file_path,
     resolve_safe_target,
     write_code_to_file,
 )
+
+T_START = "<VibeCodeHelper." + "start>"
+T_END = "<VibeCodeHelper." + "end>"
+
+
+def _t_file(p: str) -> str:
+    return "<VibeCodeHelper." + f"file:{p}>"
 
 
 def test_clean_relative_path():
@@ -34,37 +42,64 @@ def test_extract_tagged_block_with_surrounding_noise():
     raw_clip = (
         "Вот обновлённый модуль, который решает задачу:\n"
         "```python\n"
-        "# <VibeCodeHelper.start>\n"
-        "# <VibeCodeHelper.file:backend/api/routes.py>\n"
+        f"# {T_START}\n"
+        f"# {_t_file('backend/api/routes.py')}\n"
         "from fastapi import APIRouter\n"
         "router = APIRouter()\n"
-        "# <VibeCodeHelper.end>\n"
+        f"# {T_END}\n"
         "```\n"
         "Теперь можно перезапустить сервер!"
     )
     path, cleaned = extract_path_from_code_marker(raw_clip, max_lines=20)
     assert path == "backend/api/routes.py"
     assert cleaned == "from fastapi import APIRouter\nrouter = APIRouter()"
-    assert "<VibeCodeHelper" not in cleaned
+    assert T_START not in cleaned
+    assert T_END not in cleaned
     assert "Вот обновлённый модуль" not in cleaned
     assert "перезапустить сервер" not in cleaned
 
 
+def test_extract_all_tagged_blocks_multi_file():
+    multi_response = (
+        "Объяснение перед кодом:\n"
+        "```python\n"
+        f"# {T_START}\n"
+        f"# {_t_file('backend/app.py')}\n"
+        "print('backend')\n"
+        f"# {T_END}\n"
+        "```\n"
+        "Промежуточный комментарий между блоками.\n"
+        "```ts\n"
+        f"// {T_START}\n"
+        f"// {_t_file('frontend/main.ts')}\n"
+        "console.log('frontend');\n"
+        f"// {T_END}\n"
+        "```\n"
+        "Незавершённый блок в конце должен быть проигнорирован:\n"
+        f"# {T_START}\n"
+        f"# {_t_file('broken.py')}\n"
+        "x = 1\n"
+    )
+    blocks = extract_all_tagged_blocks(multi_response, file_search_window=20)
+    assert len(blocks) == 2
+    assert blocks[0] == ("backend/app.py", "print('backend')\n")
+    assert blocks[1] == ("frontend/main.ts", "console.log('frontend');\n")
+
+
 def test_extract_tagged_block_js_comments_and_missing_end():
     ts_code = (
-        "// <VibeCodeHelper.start>\n"
-        "// <VibeCodeHelper.file:frontend/src/App.tsx>\n"
+        f"// {T_START}\n"
+        f"// {_t_file('frontend/src/App.tsx')}\n"
         "export const App = () => null;\n"
-        "// <VibeCodeHelper.end>\n"
+        f"// {T_END}\n"
     )
     path_ts, cleaned_ts = extract_path_from_code_marker(ts_code, max_lines=20)
     assert path_ts == "frontend/src/App.tsx"
     assert cleaned_ts == "export const App = () => null;\n"
 
-    # Если нет <VibeCodeHelper.end>, блок не должен считаться завершённым
     incomplete = (
-        "# <VibeCodeHelper.start>\n"
-        "# <VibeCodeHelper.file:broken.py>\n"
+        f"# {T_START}\n"
+        f"# {_t_file('broken.py')}\n"
         "print(1)\n"
     )
     path_inc, unchanged = extract_path_from_code_marker(incomplete, max_lines=20)

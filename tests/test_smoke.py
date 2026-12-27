@@ -6,9 +6,16 @@ import pytest
 from vibecode_helper.ui import app as app_module
 from vibecode_helper.ui.app import CodePasterApp
 
+T_START = "<VibeCodeHelper." + "start>"
+T_END = "<VibeCodeHelper." + "end>"
+
+
+def _t_file(p: str) -> str:
+    return "<VibeCodeHelper." + f"file:{p}>"
+
 
 def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
-    """Smoke-тест: GUI, вкладки, компактный режим, авто-ловушка, группы контекста и сохранение."""
+    """Smoke-тест: GUI, вкладки, компактный режим, авто-ловушка, пакетный режим и группы."""
     fake_entry = tmp_path / "main.py"
     (tmp_path / "sample.py").write_text("x = 1\n", encoding="utf-8")
     (tmp_path / "app.log").write_text("INFO ok\n", encoding="utf-8")
@@ -34,7 +41,7 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         application.update()
         assert application.is_compact_mode is True
 
-        # 3. Проверяем работу авто-ловушки буфера с маркером
+        # 3. Проверяем работу авто-ловушки буфера с тегами
         application.clipboard_clear()
         application.clipboard_append("старый текст без маркера")
         application.update()
@@ -43,7 +50,12 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         assert application.is_auto_watch is True
 
         application.clipboard_clear()
-        application.clipboard_append("# ~VibeCodeHelper.file:auto_created.py~\nprint(42)\n")
+        application.clipboard_append(
+            f"# {T_START}\n"
+            f"# {_t_file('auto_created.py')}\n"
+            "print(42)\n"
+            f"# {T_END}\n"
+        )
         application.update()
         application._poll_clipboard_for_marker()
         application.update()
@@ -59,7 +71,42 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         application.update()
         assert application.is_compact_mode is False
 
-        # 4. Проверяем групповой выбор плашек на вкладке Контекст
+        # 4. Проверяем пакетный режим (мульти-вставка + единый кластер отката)
+        application.toggle_batch_mode()
+        assert application.is_batch_mode is True
+
+        multi_clip = (
+            "Комментарий до:\n"
+            f"# {T_START}\n"
+            f"# {_t_file('batch_one.py')}\n"
+            "a = 1\n"
+            f"# {T_END}\n"
+            "Текст между файлами\n"
+            f"# {T_START}\n"
+            f"# {_t_file('sub/batch_two.py')}\n"
+            "b = 2\n"
+            f"# {T_END}\n"
+        )
+        application.clipboard_clear()
+        application.clipboard_append(multi_clip)
+        application.update()
+        application.paste_code_to_file()
+        application.update()
+
+        assert (tmp_path / "batch_one.py").read_text(encoding="utf-8") == "a = 1\n"
+        assert (tmp_path / "sub" / "batch_two.py").read_text(encoding="utf-8") == "b = 2\n"
+        assert application.history.entries[0].action_type == "BATCH"
+        assert "[чтение мульти 📦]" in application.log_box.get("1.0", "end")
+
+        # Откатываем весь пакет одной кнопкой
+        application.on_revert_history_entry(application.history.entries[0])
+        assert not (tmp_path / "batch_one.py").exists()
+        assert not (tmp_path / "sub" / "batch_two.py").exists()
+
+        application.toggle_batch_mode()
+        assert application.is_batch_mode is False
+
+        # 5. Проверяем групповой выбор плашек на вкладке Контекст
         application.tabview.set("📦 Контекст")
         application.update()
         assert len(application.presets) >= 2
@@ -78,12 +125,12 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         assert "sample.py" in copied_group
         assert "app.log" in copied_group
 
-        # 5. Переключаем подмешивание промптов в контекст
+        # 6. Переключаем подмешивание промптов в контекст
         application.include_prompts_var.set(True)
         application.on_toggle_include_prompts()
         assert application.include_prompts_in_context is True
 
-        # 6. Снова включаем мини-режим перед закрытием, чтобы проверить защиту геометрии
+        # 7. Снова включаем мини-режим перед закрытием, чтобы проверить защиту геометрии
         application.toggle_compact_mode()
         application.update()
 
@@ -97,4 +144,4 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
     assert saved_data["include_prompts_in_context"] is True
     assert saved_data["presets"][0]["selected"] is True
     assert saved_data["presets"][1]["selected"] is True
-    assert not str(saved_data.get("window_geometry", "")).startswith("340x110")
+    assert not str(saved_data.get("window_geometry", "")).startswith("370x110")
