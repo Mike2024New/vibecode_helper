@@ -46,12 +46,34 @@ def test_context_exclude_mode_and_tree(tmp_path: Path):
     assert stats["tokens"] > 0
     assert "📁 .git [содержимое скрыто]" in payload
     assert "📁 copies [содержимое скрыто]" in payload
-    assert "📁 logs [содержимое скрыто]" in payload
+    assert "📁 logs" in payload
     assert "ФАЙЛ: backend/main.py" in payload
     assert "ФАЙЛ: frontend/index.tsx" in payload
     assert "app.log" not in payload
+    assert "vibecode.log" not in payload
     assert "logo.png" not in payload
     assert "temp_context.txt" not in payload
+
+
+def test_context_logs_preset_sees_logs_dir(tmp_path: Path):
+    setup_sample_project(tmp_path)
+
+    preset = {
+        "name": "Логи (.log)",
+        "start_path": ".",
+        "patterns": "*.log",
+        "include_only": True,
+    }
+    ok, payload, stats = generate_context_payload(
+        project_root=str(tmp_path),
+        preset=preset,
+        global_excludes=[".git", "*.png"],
+    )
+
+    assert ok is True
+    assert stats["files"] == 2  # backend/app.log и logs/vibecode.log
+    assert "ФАЙЛ: logs/vibecode.log" in payload
+    assert "ФАЙЛ: backend/app.log" in payload
 
 
 def test_context_include_only_inversion_mode(tmp_path: Path):

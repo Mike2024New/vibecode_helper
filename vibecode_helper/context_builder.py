@@ -2,7 +2,7 @@ import fnmatch
 import re
 from pathlib import Path
 
-INTERNAL_EXCLUDES = ("copies", "logs", ".pytest_cache")
+INTERNAL_EXCLUDES = ("copies", ".pytest_cache")
 
 
 def estimate_tokens_smart(text: str) -> tuple[int, int, int]:
