@@ -11,6 +11,7 @@ from ..config import (
 )
 from ..history import HistoryManager
 from ..logger_setup import ensure_gitignore, setup_logger
+from ..stt_engine import LocalSTTEngine
 from .auto_watch import AutoWatchMixin
 from .mini_bar import build_mini_mode_frame
 from .tab_context import ContextTabMixin
@@ -26,7 +27,6 @@ ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("blue")
 
 MAX_LOG_LINES = 400
-
 
 class CodePasterApp(
     ctk.CTk,
@@ -73,6 +73,8 @@ class CodePasterApp(
         self.history_limit = 10
         self.marker_search_lines = 20
         self.include_prompts_in_context = False
+        self.stt_model = "gigaam-v3-e2e-ctc"
+        self.stt_prefer_int8 = True
         self.window_geometry: str | None = None
         self._hint_after_id = None
 
@@ -81,6 +83,7 @@ class CodePasterApp(
         self.prompts: list[dict] = []
         self.load_presets_config()
 
+        self.stt_engine = LocalSTTEngine(self.app_dir / "models")
         self.history = HistoryManager(max_items=self.history_limit)
         setup_logger(self.app_dir, self.session_id)
 

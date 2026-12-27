@@ -12,7 +12,6 @@ from ..config import (
     FALLBACK_VERSION,
 )
 
-
 class WindowStateMixin:
     """Управление конфигурацией (presets.json), геометрией окна и горячими клавишами."""
 
@@ -47,6 +46,8 @@ class WindowStateMixin:
             "include_prompts_in_context": getattr(
                 self, "include_prompts_in_context", False
             ),
+            "stt_model": getattr(self, "stt_model", "gigaam-v3-e2e-ctc"),
+            "stt_prefer_int8": bool(getattr(self, "stt_prefer_int8", True)),
             "appearance_mode": self.appearance_mode,
             "history_limit": self.history_limit,
             "marker_search_lines": self.marker_search_lines,
@@ -71,6 +72,8 @@ class WindowStateMixin:
                 self.include_prompts_in_context = bool(
                     data.get("include_prompts_in_context", False)
                 )
+                self.stt_model = str(data.get("stt_model", "gigaam-v3-e2e-ctc"))
+                self.stt_prefer_int8 = bool(data.get("stt_prefer_int8", True))
                 self.appearance_mode = data.get("appearance_mode", "dark")
                 self.history_limit = int(data.get("history_limit", 10))
                 self.marker_search_lines = int(data.get("marker_search_lines", 20))
@@ -92,6 +95,8 @@ class WindowStateMixin:
         self.corrupt_markers = list(DEFAULT_CORRUPT_MARKERS)
         self.prompts = [dict(p) for p in DEFAULT_PROMPTS]
         self.include_prompts_in_context = False
+        self.stt_model = "gigaam-v3-e2e-ctc"
+        self.stt_prefer_int8 = True
         self.save_presets_config(force=True)
 
     def save_presets_config(self, force: bool = False):
@@ -130,12 +135,14 @@ class WindowStateMixin:
         self.geometry(f"{w}x{h}+{x}+{y}")
 
     def on_closing(self):
-        """Сохраняет полную геометрию окна и удаляет временную папку copies/ перед выходом."""
+        """Останавливает запись STT, сохраняет геометрию окна и удаляет папку copies/."""
         self._is_closing = True
         if hasattr(self, "_stats_generation"):
             self._stats_generation += 1
 
         try:
+            if hasattr(self, "stt_engine") and self.stt_engine.is_recording:
+                self.stt_engine.stop_recording_and_get_audio()
             cleanup_copies_dir(self.app_dir)
             if getattr(self, "is_compact_mode", False):
                 if getattr(self, "_full_geometry_backup", None):

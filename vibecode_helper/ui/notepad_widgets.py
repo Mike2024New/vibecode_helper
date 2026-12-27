@@ -1,6 +1,5 @@
 import customtkinter as ctk
 
-
 def build_notepad_tab_layout(app):
     """Создаёт все UI-элементы вкладки «📝 Блокнот»."""
     app.tab_notepad.grid_columnconfigure(0, weight=1)
@@ -12,14 +11,41 @@ def build_notepad_tab_layout(app):
 
     ctk.CTkLabel(
         top_row,
-        text="Блокнот / черновик запроса:",
+        text="Блокнот:",
         font=("Arial", 13, "bold"),
     ).pack(side="left")
+
+    # Кнопка toggle-записи с микрофона (в отмеченном на скриншоте месте)
+    app.stt_record_btn = ctk.CTkButton(
+        top_row,
+        text="🎙",
+        width=36,
+        height=30,
+        font=("Arial", 14, "bold"),
+        fg_color="#37474F",
+        hover_color="#263238",
+        command=app.toggle_stt_recording,
+    )
+    app.stt_record_btn.pack(side="left", padx=(8, 4))
+
+    # Кнопка выбора модели GigaAM
+    app.stt_model_btn = ctk.CTkButton(
+        top_row,
+        text="🧠",
+        width=34,
+        height=30,
+        font=("Arial", 13),
+        fg_color=("gray78", "#3a3a3a"),
+        hover_color=("gray68", "#4a4a4a"),
+        text_color=("gray10", "white"),
+        command=app.open_stt_model_dialog,
+    )
+    app.stt_model_btn.pack(side="left", padx=(0, 6))
 
     ctk.CTkButton(
         top_row,
         text="Очистить",
-        width=78,
+        width=76,
         height=30,
         font=("Arial", 12),
         fg_color=("gray78", "#3a3a3a"),
@@ -31,7 +57,7 @@ def build_notepad_tab_layout(app):
     ctk.CTkButton(
         top_row,
         text="💬 + Промпты",
-        width=115,
+        width=112,
         height=30,
         font=("Arial", 12, "bold"),
         fg_color="#4527A0",
@@ -42,7 +68,7 @@ def build_notepad_tab_layout(app):
     ctk.CTkButton(
         top_row,
         text="📂 Открыть файл",
-        width=125,
+        width=122,
         height=30,
         font=("Arial", 12, "bold"),
         fg_color="#2e7d32",
@@ -53,7 +79,7 @@ def build_notepad_tab_layout(app):
     ctk.CTkButton(
         top_row,
         text="📋 Из буфера",
-        width=115,
+        width=110,
         height=30,
         font=("Arial", 12, "bold"),
         fg_color="#37474F",
@@ -96,7 +122,7 @@ def build_notepad_tab_layout(app):
 
     app.notepad_status_label = ctk.CTkLabel(
         info_col,
-        text="Введите или вставьте текст, чтобы отправить как текст или .txt-файл",
+        text="Введите текст или нажмите 🎙 для голосового ввода",
         font=("Consolas", 11),
         text_color=("gray40", "gray65"),
         anchor="w",

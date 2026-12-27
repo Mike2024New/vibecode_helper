@@ -8,16 +8,18 @@ from ..token_estimator import (
     format_bytes_human,
     format_number_spaced,
 )
+from .notepad_stt import NotepadSTTMixin
 from .notepad_widgets import build_notepad_tab_layout
 from .prompt_card import format_selected_prompts
 
 
-class NotepadTabMixin:
+class NotepadTabMixin(NotepadSTTMixin):
     """Логика и обработчики вкладки «📝 Блокнот»."""
 
     def build_notepad_tab(self):
         self._notepad_recalc_after_id = None
         self._notepad_status_after_id = None
+        self._stt_busy = False
         build_notepad_tab_layout(self)
 
     def _on_notepad_key_release(self, _event=None):
@@ -49,20 +51,23 @@ class NotepadTabMixin:
         )
         self.notepad_stats_label.configure(text=summary)
 
-    def _set_notepad_status(self, text: str, is_error: bool = False):
+    def _set_notepad_status(
+        self, text: str, is_error: bool = False, persistent: bool = False
+    ):
         if getattr(self, "_notepad_status_after_id", None) is not None:
             self.after_cancel(self._notepad_status_after_id)
             self._notepad_status_after_id = None
 
         color = ("#c62828", "#ef5350") if is_error else ("#2e7d32", "#81c784")
         self.notepad_status_label.configure(text=text, text_color=color)
-        self._notepad_status_after_id = self.after(
-            4000,
-            lambda: self.notepad_status_label.configure(
-                text="Введите или вставьте текст, чтобы отправить как текст или .txt-файл",
-                text_color=("gray40", "gray65"),
-            ),
-        )
+        if not persistent:
+            self._notepad_status_after_id = self.after(
+                4000,
+                lambda: self.notepad_status_label.configure(
+                    text="Введите текст или нажмите 🎙 для голосового ввода",
+                    text_color=("gray40", "gray65"),
+                ),
+            )
 
     def paste_clipboard_to_notepad(self):
         try:

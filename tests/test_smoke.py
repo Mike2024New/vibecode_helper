@@ -7,6 +7,7 @@ import pytest
 from vibecode_helper.ui import app as app_module
 from vibecode_helper.ui.app import CodePasterApp
 from vibecode_helper.ui.specific_files_dialog import SpecificFilesDialog
+from vibecode_helper.ui.stt_model_dialog import STTModelDialog
 
 T_START = "<VibeCodeHelper." + "start>"
 T_END = "<VibeCodeHelper." + "end>"
@@ -17,10 +18,20 @@ def _t_file(p: str) -> str:
 
 
 def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
-    """Smoke-тест: GUI, все 6 вкладок, мини-режим, авто-ловушка, пакеты, группы и блокнот."""
+    """Smoke-тест: GUI, все 6 вкладок, мини-режим, авто-ловушка, пакеты, группы, блокнот и STT."""
     fake_entry = tmp_path / "main.py"
     (tmp_path / "sample.py").write_text("x = 1\n", encoding="utf-8")
     (tmp_path / "app.log").write_text("INFO ok\n", encoding="utf-8")
+
+    # Создаём тестовую папку models с двумя моделями для проверки STTModelDialog
+    m_multi = tmp_path / "models" / "gigaam-multilingual-ctc-onnx"
+    m_multi.mkdir(parents=True)
+    (m_multi / "multilingual_ctc.int8.onnx").write_bytes(b"fake")
+
+    m_v3 = tmp_path / "models" / "gigaam-v3-e2e-ctc"
+    m_v3.mkdir(parents=True)
+    (m_v3 / "v3_e2e_ctc.onnx").write_bytes(b"fake")
+
     monkeypatch.setattr(app_module, "get_app_executable_path", lambda: fake_entry)
 
     try:
@@ -31,7 +42,7 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
     try:
         application.update()
 
-        # 1. Проверяем все 6 вкладок (включая новый Блокнот)
+        # 1. Проверяем все 6 вкладок (включая Блокнот)
         expected_tabs = [
             "Главная",
             "📦 Контекст",
@@ -142,9 +153,20 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         assert "Точечный выбор файлов (1 шт.)" in copied_specific
         assert "ФАЙЛ: sample.py" in copied_specific
 
-        # 6. Проверяем вкладку «📝 Блокнот»: вставка из буфера, промпты, копирование и очистка
+        # 6. Проверяем вкладку «📝 Блокнот» и окно выбора моделей STT
         application.tabview.set("📝 Блокнот")
         application.update()
+
+        stt_dlg = STTModelDialog(application)
+        assert len(stt_dlg.models) == 2
+        stt_dlg.selected_model_var.set("gigaam-multilingual-ctc-onnx")
+        stt_dlg.quant_switch.set("🎯 FP32 (точнее)")
+        stt_dlg.on_apply()
+        assert application.stt_model == "gigaam-multilingual-ctc-onnx"
+        assert application.stt_prefer_int8 is False
+
+        application._insert_recognized_text_at_cursor("Привет из GigaAM")
+        assert "Привет из GigaAM" in application.notepad_textbox.get("1.0", "end-1c")
 
         application.clipboard_clear()
         application.clipboard_append("Черновик задачи для ИИ")
@@ -190,6 +212,8 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
     assert presets_file.exists()
     saved_data = json.loads(presets_file.read_text(encoding="utf-8"))
     assert saved_data["include_prompts_in_context"] is True
+    assert saved_data["stt_model"] == "gigaam-multilingual-ctc-onnx"
+    assert saved_data["stt_prefer_int8"] is False
     assert saved_data["presets"][0]["selected"] is True
     assert saved_data["presets"][1]["selected"] is True
     assert not str(saved_data.get("window_geometry", "")).startswith("370x110")
