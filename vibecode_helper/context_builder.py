@@ -3,6 +3,18 @@ import re
 from pathlib import Path
 
 
+def estimate_tokens_smart(text: str) -> tuple[int, int, int]:
+    """Оценивает количество токенов с учётом разного веса кириллицы и латиницы/кода."""
+    if not text:
+        return 0, 0, 0
+
+    cyrillic_chars = len(re.findall(r"[а-яА-ЯёЁ]", text))
+    other_chars = len(text) - cyrillic_chars
+
+    tokens = int(round((cyrillic_chars / 2.1) + (other_chars / 3.8)))
+    return max(1, tokens), cyrillic_chars, other_chars
+
+
 def parse_patterns(raw_patterns: str) -> list[str]:
     return [p.strip().replace("\\", "/") for p in re.split(r"[,\n;]+", raw_patterns) if p.strip()]
 
@@ -52,7 +64,6 @@ def build_ascii_tree(
                     is_ignored_dir = matches_any_pattern(rel_posix, name, preset_patterns)
                 visible_entries.append((entry, True, is_ignored_dir))
             else:
-                # Проверяем, попадает ли файл в итоговую выборку
                 if matches_any_pattern(rel_posix, name, global_excludes):
                     continue
                 if preset_patterns:
@@ -110,7 +121,7 @@ def generate_context_payload(
 
     collected_blocks: list[str] = []
     files_count = 0
-    total_lines = 0
+    total_code_lines = 0
 
     for file_path in candidates:
         try:
@@ -139,7 +150,7 @@ def generate_context_payload(
             continue
 
         files_count += 1
-        total_lines += len(text.splitlines())
+        total_code_lines += len(text.splitlines())
 
         block = (
             f"\n\n============= ФАЙЛ: {rel_from_root} =================\n\n"
@@ -161,17 +172,20 @@ def generate_context_payload(
     header = (
         f"КОРНЕВОЙ ПРОЕКТ: {root_path.name}\n"
         f"ШАБЛОН КОНТЕКСТА: {preset['name']} (стартовый путь: {start_rel})\n"
-        f"ВСЕГО ФАЙЛОВ: {files_count} | ВСЕГО СТРОК: {total_lines}\n\n"
+        f"ВСЕГО ФАЙЛОВ: {files_count} | ВСЕГО СТРОК: {total_code_lines}\n\n"
         f"СТРУКТУРА ДИРЕКТОРИИ:\n"
         f"{tree_str}\n"
         f"{'=' * 60}"
     )
 
     final_payload = header + "".join(collected_blocks) + "\n"
+    tokens_est, _, _ = estimate_tokens_smart(final_payload)
+
     stats = {
         "files": files_count,
-        "lines": total_lines,
+        "code_lines": total_code_lines,
+        "lines": len(final_payload.splitlines()),
         "chars": len(final_payload),
-        "tokens": len(final_payload) // 4,
+        "tokens": tokens_est,
     }
     return True, final_payload, stats

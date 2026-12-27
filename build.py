@@ -34,6 +34,20 @@ def generate_default_icon(icon_path: Path):
     )
 
 
+def run_tests(project_dir: Path):
+    """Запускает автотесты pytest перед сборкой. Прерывает процесс при ошибке."""
+    tests_dir = project_dir / "tests"
+    if not tests_dir.exists():
+        print(" -> Папка tests/ не найдена, пропускаем этап тестирования.")
+        return
+
+    cmd = [sys.executable, "-m", "pytest", "-v"]
+    result = subprocess.run(cmd, cwd=project_dir)
+    if result.returncode != 0:
+        print("\n[ОШИБКА] Автотесты не пройдены! Сборка .exe отменена.")
+        sys.exit(result.returncode)
+
+
 def build():
     project_dir = Path(__file__).resolve().parent
     dist_dir = project_dir / "dist"
@@ -43,21 +57,24 @@ def build():
 
     release_package_dir = project_dir / "release" / APP_NAME
 
-    print("[1/5] Подготовка иконки приложения...")
+    print("[1/6] Запуск автотестов (pytest)...")
+    run_tests(project_dir)
+
+    print("\n[2/6] Подготовка иконки приложения...")
     if not icon_path.exists():
         generate_default_icon(icon_path)
         print(f" -> Сгенерирована новая иконка: {icon_path.name}")
     else:
         print(f" -> Используется существующая иконка: {icon_path.name}")
 
-    print("[2/5] Очистка предыдущих сборок...")
+    print("[3/6] Очистка предыдущих сборок...")
     for folder in (dist_dir, build_dir, release_package_dir):
         if folder.exists():
             shutil.rmtree(folder)
     if spec_file.exists():
         spec_file.unlink()
 
-    print(f"[3/5] Запуск PyInstaller для {ENTRY_SCRIPT}...")
+    print(f"[4/6] Запуск PyInstaller для {ENTRY_SCRIPT}...")
     cmd = [
         sys.executable,
         "-m",
@@ -85,18 +102,18 @@ def build():
         print(f"[ОШИБКА] Не найден собранный файл: {exe_source}")
         sys.exit(1)
 
-    print(f"[4/5] Упаковка релиза в {release_package_dir}...")
+    print(f"[5/6] Упаковка релиза в {release_package_dir}...")
     release_package_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(exe_source, release_package_dir / f"{APP_NAME}.exe")
 
-    print("[5/5] Удаление временных файлов сборки...")
+    print("[6/6] Удаление временных файлов сборки...")
     shutil.rmtree(dist_dir, ignore_errors=True)
     shutil.rmtree(build_dir, ignore_errors=True)
     if spec_file.exists():
         spec_file.unlink()
 
     print("\n" + "=" * 55)
-    print("[ГОТОВО] Пакет для поставки собран:")
+    print("[ГОТОВО] Все тесты пройдены, пакет для поставки собран:")
     print(f" -> {release_package_dir}")
     print(f"Просто скопируй папку '{APP_NAME}' в корень любого проекта!")
     print("=" * 55)

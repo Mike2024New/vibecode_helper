@@ -6,7 +6,9 @@ from loguru import logger
 def clean_relative_path(raw_path: str) -> str:
     cleaned = raw_path.strip().strip("`'\"")
     cleaned = re.sub(r"^\d+\.\s*", "", cleaned)
+    cleaned = cleaned.strip().strip("`'\"")
     return cleaned.lstrip("/\\")
+
 
 
 def looks_like_file_path(candidate: str) -> bool:

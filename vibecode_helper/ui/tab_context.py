@@ -1,10 +1,10 @@
 import re
 import customtkinter as ctk
-from loguru import logger
 
-from ..clipboard_files import copy_text_as_file_to_clipboard
 from ..config import is_frozen_exe
 from ..context_builder import generate_context_payload
+from .context_actions import compute_presets_stats_async, execute_preset_copy
+from .context_card import create_preset_card
 from .preset_dialog import PresetEditorDialog
 
 
@@ -14,6 +14,9 @@ class ContextTabMixin:
     def build_context_tab(self):
         self.tab_context.grid_columnconfigure(0, weight=1)
         self.tab_context.grid_rowconfigure(1, weight=1)
+
+        self._stats_generation = 0
+        self.preset_stat_labels: list[ctk.CTkLabel] = []
 
         header_row = ctk.CTkFrame(self.tab_context, fg_color="transparent")
         header_row.grid(row=0, column=0, padx=8, pady=(4, 6), sticky="ew")
@@ -35,7 +38,6 @@ class ContextTabMixin:
             command=self.open_add_preset_dialog,
         ).pack(side="right")
 
-        # Список плашек: 1 строка = 1 плашка на всю ширину
         self.presets_scroll = ctk.CTkScrollableFrame(
             self.tab_context,
             height=135,
@@ -76,9 +78,7 @@ class ContextTabMixin:
         excl_bottom.grid_columnconfigure(0, weight=1)
 
         self.global_excl_entry = ctk.CTkEntry(
-            excl_bottom,
-            height=32,
-            font=("Consolas", 12),
+            excl_bottom, height=32, font=("Consolas", 12)
         )
         self.global_excl_entry.grid(row=0, column=0, padx=(0, 8), sticky="ew")
         self.global_excl_entry.insert(0, ", ".join(self.global_excludes))
@@ -96,6 +96,7 @@ class ContextTabMixin:
         for widget in self.presets_scroll.winfo_children():
             widget.destroy()
 
+        self.preset_stat_labels = []
         if not self.presets:
             ctk.CTkLabel(
                 self.presets_scroll,
@@ -106,90 +107,73 @@ class ContextTabMixin:
             return
 
         for idx, preset in enumerate(self.presets):
-            card = ctk.CTkFrame(
-                self.presets_scroll,
-                fg_color=("gray95", "#2b2b2b"),
-                corner_radius=8,
-                border_width=1,
-                border_color=("gray75", "#3d3d3d"),
+            stat_lbl = create_preset_card(
+                parent=self.presets_scroll,
+                row_idx=idx,
+                preset=preset,
+                on_analyze=self.open_preset_in_token_analyzer,
+                on_copy_text=lambda p: self.copy_context_by_preset(p, as_file=False),
+                on_copy_file=lambda p: self.copy_context_by_preset(p, as_file=True),
+                on_edit=self.open_edit_preset_dialog,
+                on_delete=self.delete_preset,
             )
-            card.grid(row=idx, column=0, padx=4, pady=4, sticky="ew")
-            card.grid_columnconfigure(0, weight=1)
+            self.preset_stat_labels.append(stat_lbl)
 
-            # Левая информационная колонка (название + правила)
-            info_box = ctk.CTkFrame(card, fg_color="transparent")
-            info_box.grid(row=0, column=0, padx=(10, 6), pady=5, sticky="ew")
+        self.refresh_all_presets_stats()
 
-            ctk.CTkLabel(
-                info_box,
-                text=preset["name"],
-                font=("Consolas", 14, "bold"),
-                anchor="w",
-            ).pack(anchor="w")
+    def _get_current_global_excludes(self) -> list[str]:
+        if hasattr(self, "global_excl_entry"):
+            raw = self.global_excl_entry.get()
+            return [x.strip().replace("\\", "/") for x in re.split(r"[,\n;]+", raw) if x.strip()]
+        return list(self.global_excludes)
 
-            mode_badge = "ТОЛЬКО" if preset.get("include_only") else "КРОМЕ"
-            start_lbl = preset.get("start_path", ".")
-            patterns_preview = preset.get("patterns", "").replace("\n", ", ")
-            if len(patterns_preview) > 42:
-                patterns_preview = patterns_preview[:39] + "..."
+    def _show_context_error(self, message: str):
+        self.log(f"[КОНТЕКСТ] {message}")
+        self.context_status_label.configure(
+            text=f"✖ {message}", text_color=("#c62828", "#ef5350")
+        )
+        self.after(
+            3000,
+            lambda: self.context_status_label.configure(
+                text="", text_color=("#2e7d32", "#81c784")
+            ),
+        )
 
-            sub_text = f"Папка: {start_lbl} | {mode_badge}: {patterns_preview or '—'}"
-            ctk.CTkLabel(
-                info_box,
-                text=sub_text,
-                font=("Consolas", 11),
-                text_color=("gray35", "gray70"),
-                anchor="w",
-            ).pack(anchor="w")
+    def refresh_all_presets_stats(self):
+        """Запускает фоновый пересчёт статистики для всех плашек."""
+        if not self.presets or not self.preset_stat_labels:
+            return
 
-            # Кнопка 1: Копировать как текст
-            ctk.CTkButton(
-                card,
-                text="📋 Текст",
-                width=92,
-                height=34,
-                font=("Arial", 12, "bold"),
-                fg_color="#1565C0",
-                hover_color="#0D47A1",
-                command=lambda p=preset: self.copy_context_by_preset(p, as_file=False),
-            ).grid(row=0, column=1, padx=3, pady=6)
+        self._stats_generation += 1
+        for lbl in self.preset_stat_labels:
+            if lbl.winfo_exists():
+                lbl.configure(text="⏳ расчёт...", text_color=("gray40", "gray65"))
 
-            # Кнопка 2: Копировать как файл (.txt в буфер)
-            ctk.CTkButton(
-                card,
-                text="📄 Файл",
-                width=92,
-                height=34,
-                font=("Arial", 12, "bold"),
-                fg_color="#00695C",
-                hover_color="#004D40",
-                command=lambda p=preset: self.copy_context_by_preset(p, as_file=True),
-            ).grid(row=0, column=2, padx=3, pady=6)
+        compute_presets_stats_async(
+            app=self,
+            presets_snapshot=[dict(p) for p in self.presets],
+            excludes_snapshot=self._get_current_global_excludes(),
+            generation=self._stats_generation,
+        )
 
-            # Кнопка редактирования
-            ctk.CTkButton(
-                card,
-                text="✎",
-                width=30,
-                height=34,
-                font=("Arial", 14),
-                fg_color=("gray78", "#3a3a3a"),
-                hover_color=("gray68", "#505050"),
-                text_color=("gray10", "white"),
-                command=lambda i=idx: self.open_edit_preset_dialog(i),
-            ).grid(row=0, column=3, padx=3, pady=6)
+    def open_preset_in_token_analyzer(self, preset: dict):
+        """Собирает контекст по шаблону и открывает его на вкладке «📊 Токены»."""
+        self.global_excludes = self._get_current_global_excludes()
+        self.save_presets_config()
 
-            # Кнопка удаления плашки
-            ctk.CTkButton(
-                card,
-                text="✕",
-                width=30,
-                height=34,
-                font=("Arial", 13, "bold"),
-                fg_color="#8e2424",
-                hover_color="#b71c1c",
-                command=lambda i=idx: self.delete_preset(i),
-            ).grid(row=0, column=4, padx=(3, 8), pady=6)
+        extra_ignore = self.app_dir.name if is_frozen_exe() else None
+        success, result_or_err, _ = generate_context_payload(
+            project_root=self.project_root,
+            preset=preset,
+            global_excludes=self.global_excludes,
+            extra_ignore_dir=extra_ignore,
+        )
+        if not success:
+            self._show_context_error(result_or_err)
+            return
+
+        self.tabview.set("📊 Токены")
+        self.load_text_to_token_analyzer(result_or_err, source_name=preset["name"])
 
     def open_add_preset_dialog(self):
         dlg = PresetEditorDialog(self)
@@ -217,78 +201,22 @@ class ContextTabMixin:
         self.log(f"[КОНТЕКСТ] Удалена плашка: {name}")
 
     def save_global_excludes_from_ui(self):
-        raw = self.global_excl_entry.get()
-        items = [x.strip() for x in re.split(r"[,\n;]+", raw) if x.strip()]
+        items = self._get_current_global_excludes()
         self.global_excludes = items
         self.save_presets_config()
         self.context_status_label.configure(text="✔ Исключения сохранены")
         self.after(2500, lambda: self.context_status_label.configure(text=""))
         self.log(f"[КОНТЕКСТ] Обновлён Global Excluded ({len(items)} правил)")
+        self.refresh_all_presets_stats()
 
     def copy_context_by_preset(self, preset: dict, as_file: bool = False):
-        raw_global = self.global_excl_entry.get()
-        self.global_excludes = [
-            x.strip().replace("\\", "/")
-            for x in re.split(r"[,\n;]+", raw_global)
-            if x.strip()
-        ]
+        self.global_excludes = self._get_current_global_excludes()
         self.save_presets_config()
 
-        extra_ignore = self.app_dir.name if is_frozen_exe() else None
-        success, result_or_err, stats = generate_context_payload(
-            project_root=self.project_root,
-            preset=preset,
-            global_excludes=self.global_excludes,
-            extra_ignore_dir=extra_ignore,
-        )
-
-        if not success:
-            self.log(f"[КОНТЕКСТ] {result_or_err}")
-            self.context_status_label.configure(
-                text=f"✖ {result_or_err}", text_color=("#c62828", "#ef5350")
-            )
-            self.after(
-                3000,
-                lambda: self.context_status_label.configure(
-                    text="", text_color=("#2e7d32", "#81c784")
-                ),
-            )
+        ok, status_short, log_msg = execute_preset_copy(self, preset, as_file)
+        if not ok:
+            self._show_context_error(status_short)
             return
-
-        if as_file:
-            ok_file, info_or_err = copy_text_as_file_to_clipboard(
-                self.app_dir, preset["name"], result_or_err
-            )
-            if not ok_file:
-                self.log(f"[ОШИБКА] {info_or_err}")
-                self.context_status_label.configure(
-                    text=f"✖ {info_or_err}", text_color=("#c62828", "#ef5350")
-                )
-                return
-
-            status_short = f"✔ Файл в буфере: {info_or_err} (~{stats['tokens']} ток.)"
-            log_msg = (
-                f"[КОНТЕКСТ -> ФАЙЛ] «{preset['name']}» ({info_or_err}): "
-                f"{stats['files']} файлов, {stats['lines']} строк (~{stats['tokens']} токенов)"
-            )
-            logger.info(
-                f"CONTEXT_COPIED_AS_FILE | preset='{preset['name']}' | file={info_or_err} | "
-                f"files={stats['files']} | lines={stats['lines']}"
-            )
-        else:
-            self.clipboard_clear()
-            self.clipboard_append(result_or_err)
-            self.update()
-
-            status_short = f"✔ Текст в буфере: {stats['files']} ф. (~{stats['tokens']} ток.)"
-            log_msg = (
-                f"[КОНТЕКСТ -> ТЕКСТ] «{preset['name']}»: {stats['files']} файлов, "
-                f"{stats['lines']} строк (~{stats['tokens']} токенов)"
-            )
-            logger.info(
-                f"CONTEXT_COPIED_AS_TEXT | preset='{preset['name']}' | files={stats['files']} | "
-                f"lines={stats['lines']} | chars={stats['chars']}"
-            )
 
         self.context_status_label.configure(
             text=status_short, text_color=("#2e7d32", "#81c784")

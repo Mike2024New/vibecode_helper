@@ -1,0 +1,83 @@
+from pathlib import Path
+from vibecode_helper.context_builder import estimate_tokens_smart, generate_context_payload
+
+
+def setup_sample_project(root: Path):
+    (root / "backend").mkdir()
+    (root / "backend" / "main.py").write_text("from fastapi import FastAPI\n", encoding="utf-8")
+    (root / "backend" / "app.log").write_text("INFO: started\n", encoding="utf-8")
+
+    (root / "frontend").mkdir()
+    (root / "frontend" / "index.tsx").write_text("export const App = () => null;\n", encoding="utf-8")
+
+    (root / ".git").mkdir()
+    (root / ".git" / "config").write_text("[core]\n", encoding="utf-8")
+
+    (root / "CONTEXT_MAIN.md").write_text("# Архитектура\n", encoding="utf-8")
+    (root / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00")
+
+
+def test_context_exclude_mode_and_tree(tmp_path: Path):
+    setup_sample_project(tmp_path)
+
+    preset = {
+        "name": "Весь проект",
+        "start_path": ".",
+        "patterns": "*.log",
+        "include_only": False,
+    }
+    ok, payload, stats = generate_context_payload(
+        project_root=str(tmp_path),
+        preset=preset,
+        global_excludes=[".git", "*.png"],
+    )
+
+    assert ok is True
+    assert stats["files"] == 3  # main.py, index.tsx, CONTEXT_MAIN.md
+    assert stats["code_lines"] == 3
+    assert stats["lines"] == len(payload.splitlines())
+    assert stats["tokens"] > 0
+    assert "📁 .git [содержимое скрыто]" in payload
+    assert "ФАЙЛ: backend/main.py" in payload
+    assert "ФАЙЛ: frontend/index.tsx" in payload
+    assert "app.log" not in payload
+    assert "logo.png" not in payload
+
+
+def test_context_include_only_inversion_mode(tmp_path: Path):
+    setup_sample_project(tmp_path)
+
+    preset = {
+        "name": "Только CONTEXT*",
+        "start_path": ".",
+        "patterns": "*CONTEXT*",
+        "include_only": True,
+    }
+    ok, payload, stats = generate_context_payload(
+        project_root=str(tmp_path),
+        preset=preset,
+        global_excludes=[".git"],
+    )
+
+    assert ok is True
+    assert stats["files"] == 1
+    assert "ФАЙЛ: CONTEXT_MAIN.md" in payload
+    assert "backend/main.py" not in payload
+
+
+def test_estimate_tokens_smart():
+    # Пустой текст -> нули
+    assert estimate_tokens_smart("") == (0, 0, 0)
+
+    # Чистый код / латиница (вес ~3.8 символа на токен)
+    code_text = "def calculate_sum(a: int, b: int) -> int:\n    return a + b\n"
+    tok_code, cyr_code, other_code = estimate_tokens_smart(code_text)
+    assert cyr_code == 0
+    assert other_code == len(code_text)
+    assert tok_code == int(round(len(code_text) / 3.8))
+
+    # Кириллица (вес ~2.1 символа на токен — плотнее по токенам при той же длине)
+    ru_text = "Привет мир, это тестовая строка на русском языке для проверки!"
+    tok_ru, cyr_ru, _ = estimate_tokens_smart(ru_text)
+    assert cyr_ru > 0
+    assert tok_ru > tok_code

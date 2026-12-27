@@ -24,6 +24,9 @@ class HistoryManager:
         self.max_items = max(1, max_items)
         self.entries: list[HistoryEntry] = []
 
+    def clear(self):
+        self.entries.clear()
+
     def set_limit(self, new_limit: int):
         self.max_items = max(1, new_limit)
         if len(self.entries) > self.max_items:

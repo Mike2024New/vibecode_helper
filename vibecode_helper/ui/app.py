@@ -193,8 +193,11 @@ class CodePasterApp(
         self.build_settings_tab()
 
     def on_tab_changed(self):
-        if self.tabview.get() != "📊 Токены":
+        current_tab = self.tabview.get()
+        if current_tab != "📊 Токены":
             self.clear_token_analyzer()
+        if current_tab == "📦 Контекст":
+            self.refresh_all_presets_stats()
 
     def bind_universal_hotkeys(self):
         def keypress(event):
