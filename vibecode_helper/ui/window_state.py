@@ -27,6 +27,9 @@ class WindowStateMixin:
                 self.presets = data.get("presets", DEFAULT_PRESETS)
                 self.global_excludes = data.get("global_excludes", DEFAULT_GLOBAL_EXCLUDES)
                 self.prompts = self._ensure_system_prompts(data.get("prompts", []))
+                self.include_prompts_in_context = bool(
+                    data.get("include_prompts_in_context", False)
+                )
                 self.appearance_mode = data.get("appearance_mode", "dark")
                 self.history_limit = int(data.get("history_limit", 10))
                 self.marker_search_lines = int(data.get("marker_search_lines", 20))
@@ -39,6 +42,7 @@ class WindowStateMixin:
         self.presets = [dict(p) for p in DEFAULT_PRESETS]
         self.global_excludes = list(DEFAULT_GLOBAL_EXCLUDES)
         self.prompts = [dict(p) for p in DEFAULT_PROMPTS]
+        self.include_prompts_in_context = False
         self.save_presets_config()
 
     def save_presets_config(self):
@@ -46,6 +50,9 @@ class WindowStateMixin:
             "presets": self.presets,
             "global_excludes": self.global_excludes,
             "prompts": self.prompts,
+            "include_prompts_in_context": getattr(
+                self, "include_prompts_in_context", False
+            ),
             "appearance_mode": self.appearance_mode,
             "history_limit": self.history_limit,
             "marker_search_lines": self.marker_search_lines,

@@ -1,5 +1,6 @@
 from pathlib import Path
 from vibecode_helper.context_builder import estimate_tokens_smart, generate_context_payload
+from vibecode_helper.ui.context_actions import build_context_with_optional_prompts
 
 
 def setup_sample_project(root: Path):
@@ -66,18 +67,53 @@ def test_context_include_only_inversion_mode(tmp_path: Path):
 
 
 def test_estimate_tokens_smart():
-    # Пустой текст -> нули
     assert estimate_tokens_smart("") == (0, 0, 0)
 
-    # Чистый код / латиница (вес ~3.8 символа на токен)
     code_text = "def calculate_sum(a: int, b: int) -> int:\n    return a + b\n"
     tok_code, cyr_code, other_code = estimate_tokens_smart(code_text)
     assert cyr_code == 0
     assert other_code == len(code_text)
     assert tok_code == int(round(len(code_text) / 3.8))
 
-    # Кириллица (вес ~2.1 символа на токен — плотнее по токенам при той же длине)
     ru_text = "Привет мир, это тестовая строка на русском языке для проверки!"
     tok_ru, cyr_ru, _ = estimate_tokens_smart(ru_text)
     assert cyr_ru > 0
     assert tok_ru > tok_code
+
+
+def test_build_context_with_optional_prompts(tmp_path: Path):
+    setup_sample_project(tmp_path)
+    preset = {"name": "Весь проект", "start_path": ".", "patterns": "*.log", "include_only": False}
+    prompts = [
+        {"name": "Маркер", "text": "Добавляй маркер пути", "enabled": True},
+        {"name": "Выключенный", "text": "Не добавлять", "enabled": False},
+    ]
+
+    # 1. Свитч выключен -> промпты не добавляются
+    ok_off, payload_off, stats_off = build_context_with_optional_prompts(
+        project_root=str(tmp_path),
+        preset=preset,
+        global_excludes=[".git", "*.png"],
+        extra_ignore_dir=None,
+        include_prompts=False,
+        prompts=prompts,
+    )
+    assert ok_off is True
+    assert "VibeCodeHelper (prompts):" not in payload_off
+    assert "prompts_count" not in stats_off
+
+    # 2. Свитч включён -> активные промпты подшиты в конец, статистика пересчитана
+    ok_on, payload_on, stats_on = build_context_with_optional_prompts(
+        project_root=str(tmp_path),
+        preset=preset,
+        global_excludes=[".git", "*.png"],
+        extra_ignore_dir=None,
+        include_prompts=True,
+        prompts=prompts,
+    )
+    assert ok_on is True
+    assert "VibeCodeHelper (prompts):" in payload_on
+    assert "1. [Маркер]: Добавляй маркер пути" in payload_on
+    assert "Выключенный" not in payload_on
+    assert stats_on["prompts_count"] == 1
+    assert stats_on["tokens"] > stats_off["tokens"]

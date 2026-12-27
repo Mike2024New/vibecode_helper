@@ -50,6 +50,7 @@ class CodePasterApp(
         self.appearance_mode = "dark"
         self.history_limit = 10
         self.marker_search_lines = 20
+        self.include_prompts_in_context = False
         self.window_geometry: str | None = None
         self._hint_after_id = None
 

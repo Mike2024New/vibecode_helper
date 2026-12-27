@@ -2,8 +2,11 @@ import re
 import customtkinter as ctk
 
 from ..config import is_frozen_exe
-from ..context_builder import generate_context_payload
-from .context_actions import compute_presets_stats_async, execute_preset_copy
+from .context_actions import (
+    build_context_with_optional_prompts,
+    compute_presets_stats_async,
+    execute_preset_copy,
+)
 from .context_card import create_preset_card
 from .preset_dialog import PresetEditorDialog
 
@@ -37,6 +40,18 @@ class ContextTabMixin:
             hover_color="#1b5e20",
             command=self.open_add_preset_dialog,
         ).pack(side="right")
+
+        self.include_prompts_var = ctk.BooleanVar(
+            value=bool(getattr(self, "include_prompts_in_context", False))
+        )
+        self.include_prompts_switch = ctk.CTkSwitch(
+            header_row,
+            text="💬 + Промпты",
+            variable=self.include_prompts_var,
+            font=("Arial", 12, "bold"),
+            command=self.on_toggle_include_prompts,
+        )
+        self.include_prompts_switch.pack(side="right", padx=(0, 14))
 
         self.presets_scroll = ctk.CTkScrollableFrame(
             self.tab_context,
@@ -91,6 +106,13 @@ class ContextTabMixin:
             font=("Arial", 12, "bold"),
             command=self.save_global_excludes_from_ui,
         ).grid(row=0, column=1)
+
+    def on_toggle_include_prompts(self):
+        self.include_prompts_in_context = bool(self.include_prompts_var.get())
+        self.save_presets_config()
+        state_lbl = "включено" if self.include_prompts_in_context else "выключено"
+        self.log(f"[КОНТЕКСТ] Подмешивание активных промптов: {state_lbl}.")
+        self.refresh_all_presets_stats()
 
     def render_preset_cards(self):
         for widget in self.presets_scroll.winfo_children():
@@ -162,11 +184,13 @@ class ContextTabMixin:
         self.save_presets_config()
 
         extra_ignore = self.app_dir.name if is_frozen_exe() else None
-        success, result_or_err, _ = generate_context_payload(
+        success, result_or_err, _ = build_context_with_optional_prompts(
             project_root=self.project_root,
             preset=preset,
             global_excludes=self.global_excludes,
             extra_ignore_dir=extra_ignore,
+            include_prompts=bool(getattr(self, "include_prompts_in_context", False)),
+            prompts=getattr(self, "prompts", []),
         )
         if not success:
             self._show_context_error(result_or_err)
