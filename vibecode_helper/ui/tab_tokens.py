@@ -14,6 +14,7 @@ class TokensTabMixin:
     """Логика и интерфейс вкладки «📊 Токены» (анализатор буфера обмена, файлов и текста)."""
 
     def build_tokens_tab(self):
+        self._token_recalc_after_id = None
         self.tab_tokens.grid_columnconfigure(0, weight=1)
         self.tab_tokens.grid_rowconfigure(2, weight=1)
 
@@ -74,12 +75,28 @@ class TokensTabMixin:
             corner_radius=6,
         )
         self.token_textbox.grid(row=0, column=0, padx=(0, 6), sticky="nsew")
-        self.token_textbox.bind("<KeyRelease>", lambda _e: self.recalculate_tokens())
+        self.token_textbox.bind("<KeyRelease>", self._on_token_text_key_release)
 
         self.limit_bars, self.lang_ratio_label = build_limits_panel(body_split)
 
+    def _on_token_text_key_release(self, _event=None):
+        """Откладывает пересчёт токенов при ручном вводе (debounce 180 мс)."""
+        if getattr(self, "_token_recalc_after_id", None) is not None:
+            self.after_cancel(self._token_recalc_after_id)
+        self._token_recalc_after_id = self.after(180, self._run_scheduled_token_recalc)
+
+    def _run_scheduled_token_recalc(self):
+        self._token_recalc_after_id = None
+        if getattr(self, "_is_closing", False):
+            return
+        self.recalculate_tokens()
+
     def load_text_to_token_analyzer(self, text: str, source_name: str | None = None):
-        """Программно загружает текст в анализатор и пересчитывает метрики."""
+        """Программно загружает текст в анализатор и мгновенно пересчитывает метрики."""
+        if getattr(self, "_token_recalc_after_id", None) is not None:
+            self.after_cancel(self._token_recalc_after_id)
+            self._token_recalc_after_id = None
+
         self.token_textbox.delete("1.0", "end")
         if text:
             self.token_textbox.insert("1.0", text)
@@ -128,6 +145,10 @@ class TokensTabMixin:
         self.log(f"[ТОКЕНЫ] Загружен файл для анализа: {file_path.name}")
 
     def clear_token_analyzer(self):
+        if getattr(self, "_token_recalc_after_id", None) is not None:
+            self.after_cancel(self._token_recalc_after_id)
+            self._token_recalc_after_id = None
+
         self.token_textbox.delete("1.0", "end")
         self.recalculate_tokens()
 
@@ -136,7 +157,7 @@ class TokensTabMixin:
         tokens, cyr_count, _ = estimate_tokens_smart(raw_text)
 
         chars_total = len(raw_text)
-        lines_total = len(raw_text.splitlines()) if raw_text else 0
+        lines_total = raw_text.count("\n") + 1 if raw_text else 0
         words_total = len(raw_text.split()) if raw_text else 0
         bytes_total = len(raw_text.encode("utf-8", errors="replace"))
 

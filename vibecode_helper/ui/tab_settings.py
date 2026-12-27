@@ -7,6 +7,9 @@ class SettingsTabMixin:
     """Логика и обработчики вкладки «⚙ Настройки»."""
 
     def build_settings_tab(self):
+        self._history_limit_after_id = None
+        self._marker_lines_after_id = None
+        self._font_size_after_id = None
         build_settings_tab_layout(self)
 
     def change_theme(self, choice: str):
@@ -17,16 +20,40 @@ class SettingsTabMixin:
         self.log(f"[INFO] Включена {label} тема оформления.")
 
     def change_history_limit(self, value: float):
-        self.history_limit = int(round(value))
+        new_limit = int(round(value))
+        if new_limit == self.history_limit:
+            return
+        self.history_limit = new_limit
         self.history_limit_label.configure(text=f"{self.history_limit} действ.")
         self.history_header_label.configure(text=f"История изменений (до {self.history_limit}):")
+
+        if self._history_limit_after_id is not None:
+            self.after_cancel(self._history_limit_after_id)
+        self._history_limit_after_id = self.after(150, self._commit_history_limit)
+
+    def _commit_history_limit(self):
+        self._history_limit_after_id = None
+        if getattr(self, "_is_closing", False):
+            return
         self.history.set_limit(self.history_limit)
         self.render_history_list()
         self.save_presets_config()
 
     def change_marker_search_lines(self, value: float):
-        self.marker_search_lines = int(round(value))
+        new_lines = int(round(value))
+        if new_lines == self.marker_search_lines:
+            return
+        self.marker_search_lines = new_lines
         self.marker_lines_label.configure(text=f"{self.marker_search_lines} стр.")
+
+        if self._marker_lines_after_id is not None:
+            self.after_cancel(self._marker_lines_after_id)
+        self._marker_lines_after_id = self.after(150, self._commit_marker_search_lines)
+
+    def _commit_marker_search_lines(self):
+        self._marker_lines_after_id = None
+        if getattr(self, "_is_closing", False):
+            return
         self.save_presets_config()
 
     def save_corrupt_markers_from_ui(self):

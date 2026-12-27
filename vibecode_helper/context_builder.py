@@ -1,15 +1,19 @@
 from pathlib import Path
 
 from .token_estimator import estimate_tokens_smart
-from .tree_builder import build_ascii_tree, matches_any_pattern, parse_patterns
+from .tree_builder import collect_tree_and_files, parse_patterns
 
 __all__ = [
+    "FileBlockCache",
     "estimate_tokens_smart",
     "generate_context_payload",
     "generate_group_context_payload",
 ]
 
 INTERNAL_EXCLUDES = ("copies", ".pytest_cache")
+
+# Кэш прочитанного файла: rel_path -> (блок_текста, кол_во_строк) | None (если бинарный/ошибка)
+FileBlockCache = dict[str, tuple[str, int] | None]
 
 
 def _build_effective_excludes(
@@ -24,12 +28,38 @@ def _build_effective_excludes(
     return result
 
 
+def _read_file_block_cached(
+    file_path: Path, rel_from_root: str, file_cache: FileBlockCache
+) -> tuple[str, int] | None:
+    if rel_from_root in file_cache:
+        return file_cache[rel_from_root]
+
+    try:
+        raw_bytes = file_path.read_bytes()
+        if b"\x00" in raw_bytes[:4096]:
+            file_cache[rel_from_root] = None
+            return None
+        text = raw_bytes.decode("utf-8", errors="replace").replace("\r\n", "\n")
+    except Exception:
+        file_cache[rel_from_root] = None
+        return None
+
+    block = (
+        f"\n\n============= ФАЙЛ: {rel_from_root} =================\n\n"
+        f"{text}"
+    )
+    entry = (block, len(text.splitlines()))
+    file_cache[rel_from_root] = entry
+    return entry
+
+
 def _collect_single_preset_parts(
     root_path: Path,
     preset: dict,
     all_global_excludes: list[str],
+    file_cache: FileBlockCache,
 ) -> tuple[bool, str, dict[str, tuple[str, int]], str]:
-    """Собирает дерево и словарь {rel_path: (блок_текста, кол_во_строк)} для одного шаблона."""
+    """Собирает дерево и словарь {rel_path: (блок_текста, кол_во_строк)} за один проход ФС."""
     start_rel = preset.get("start_path", ".").strip().strip("/\\") or "."
     target_dir = root_path if start_rel == "." else (root_path / start_rel).resolve()
 
@@ -42,54 +72,23 @@ def _collect_single_preset_parts(
     preset_patterns = parse_patterns(preset.get("patterns", ""))
     include_only = bool(preset.get("include_only", False))
 
-    candidates = (
-        [target_dir]
-        if target_dir.is_file()
-        else sorted(p for p in target_dir.rglob("*") if p.is_file())
-    )
-
-    files_map: dict[str, tuple[str, int]] = {}
-    for file_path in candidates:
-        try:
-            rel_from_root = file_path.relative_to(root_path).as_posix()
-        except ValueError:
-            continue
-
-        filename = file_path.name
-        if matches_any_pattern(rel_from_root, filename, all_global_excludes):
-            continue
-
-        if preset_patterns:
-            is_match = matches_any_pattern(rel_from_root, filename, preset_patterns)
-            if include_only and not is_match:
-                continue
-            if not include_only and is_match:
-                continue
-
-        try:
-            raw_bytes = file_path.read_bytes()
-            if b"\x00" in raw_bytes[:4096]:
-                continue
-            text = raw_bytes.decode("utf-8", errors="replace").replace("\r\n", "\n")
-        except Exception:
-            continue
-
-        block = (
-            f"\n\n============= ФАЙЛ: {rel_from_root} =================\n\n"
-            f"{text}"
-        )
-        files_map[rel_from_root] = (block, len(text.splitlines()))
-
-    if not files_map:
-        return False, f"По шаблону «{preset['name']}» не найдено ни одного файла.", {}, ""
-
-    tree_str = build_ascii_tree(
+    tree_str, candidate_files = collect_tree_and_files(
         root_path=root_path,
         target_dir=target_dir,
         global_excludes=all_global_excludes,
         preset_patterns=preset_patterns,
         include_only=include_only,
     )
+
+    files_map: dict[str, tuple[str, int]] = {}
+    for file_path, rel_from_root in candidate_files:
+        block_entry = _read_file_block_cached(file_path, rel_from_root, file_cache)
+        if block_entry is not None:
+            files_map[rel_from_root] = block_entry
+
+    if not files_map:
+        return False, f"По шаблону «{preset['name']}» не найдено ни одного файла.", {}, ""
+
     return True, "", files_map, tree_str
 
 
@@ -98,14 +97,16 @@ def generate_context_payload(
     preset: dict,
     global_excludes: list[str],
     extra_ignore_dir: str | None = None,
+    file_cache: FileBlockCache | None = None,
 ) -> tuple[bool, str, dict]:
     """Собирает дерево и содержимое всех подходящих файлов для одного шаблона."""
     root_path = Path(project_root).resolve()
     start_rel = preset.get("start_path", ".").strip().strip("/\\") or "."
     all_excludes = _build_effective_excludes(global_excludes, extra_ignore_dir)
+    cache = file_cache if file_cache is not None else {}
 
     ok, err_msg, files_map, tree_str = _collect_single_preset_parts(
-        root_path, preset, all_excludes
+        root_path, preset, all_excludes, cache
     )
     if not ok:
         return False, err_msg, {}
@@ -141,10 +142,13 @@ def generate_group_context_payload(
     presets: list[dict],
     global_excludes: list[str],
     extra_ignore_dir: str | None = None,
+    file_cache: FileBlockCache | None = None,
 ) -> tuple[bool, str, dict]:
     """Собирает объединённый контекст по группе шаблонов без дублирования файлов."""
     if not presets:
         return False, "Не выбрано ни одной плашки для группы.", {}
+
+    cache = file_cache if file_cache is not None else {}
 
     if len(presets) == 1:
         return generate_context_payload(
@@ -152,6 +156,7 @@ def generate_group_context_payload(
             preset=presets[0],
             global_excludes=global_excludes,
             extra_ignore_dir=extra_ignore_dir,
+            file_cache=cache,
         )
 
     root_path = Path(project_root).resolve()
@@ -163,7 +168,7 @@ def generate_group_context_payload(
 
     for preset in presets:
         ok, _, files_map, tree_str = _collect_single_preset_parts(
-            root_path, preset, all_excludes
+            root_path, preset, all_excludes, cache
         )
         if not ok:
             continue

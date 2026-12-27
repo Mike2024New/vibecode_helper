@@ -35,38 +35,7 @@ class WindowStateMixin:
                 result.insert(0, dict(sys_item))
         return result
 
-    def load_presets_config(self):
-        if self.presets_file.exists():
-            try:
-                data = json.loads(self.presets_file.read_text(encoding="utf-8"))
-                self.presets = data.get("presets", DEFAULT_PRESETS)
-                self.global_excludes = data.get("global_excludes", DEFAULT_GLOBAL_EXCLUDES)
-                self.corrupt_markers = list(
-                    data.get("corrupt_markers", DEFAULT_CORRUPT_MARKERS)
-                )
-                self.prompts = self._ensure_system_prompts(data.get("prompts", []))
-                self.include_prompts_in_context = bool(
-                    data.get("include_prompts_in_context", False)
-                )
-                self.appearance_mode = data.get("appearance_mode", "dark")
-                self.history_limit = int(data.get("history_limit", 10))
-                self.marker_search_lines = int(data.get("marker_search_lines", 20))
-                self.font_family = str(data.get("font_family", "Consolas"))
-                self.font_size = int(data.get("font_size", 15))
-                self.window_geometry = data.get("window_geometry")
-                ctk.set_appearance_mode(self.appearance_mode)
-                self.save_presets_config()
-                return
-            except Exception:
-                pass
-        self.presets = [dict(p) for p in DEFAULT_PRESETS]
-        self.global_excludes = list(DEFAULT_GLOBAL_EXCLUDES)
-        self.corrupt_markers = list(DEFAULT_CORRUPT_MARKERS)
-        self.prompts = [dict(p) for p in DEFAULT_PROMPTS]
-        self.include_prompts_in_context = False
-        self.save_presets_config()
-
-    def save_presets_config(self):
+    def _serialize_config_payload(self) -> str:
         data = {
             "app_version": getattr(self, "app_version", FALLBACK_VERSION),
             "presets": self.presets,
@@ -85,11 +54,53 @@ class WindowStateMixin:
             "font_size": getattr(self, "font_size", 15),
             "window_geometry": self.window_geometry,
         }
+        return json.dumps(data, ensure_ascii=False, indent=2)
+
+    def load_presets_config(self):
+        self._last_saved_config_json: str | None = None
+        if self.presets_file.exists():
+            try:
+                raw_text = self.presets_file.read_text(encoding="utf-8")
+                data = json.loads(raw_text)
+                self.presets = data.get("presets", DEFAULT_PRESETS)
+                self.global_excludes = data.get("global_excludes", DEFAULT_GLOBAL_EXCLUDES)
+                self.corrupt_markers = list(
+                    data.get("corrupt_markers", DEFAULT_CORRUPT_MARKERS)
+                )
+                self.prompts = self._ensure_system_prompts(data.get("prompts", []))
+                self.include_prompts_in_context = bool(
+                    data.get("include_prompts_in_context", False)
+                )
+                self.appearance_mode = data.get("appearance_mode", "dark")
+                self.history_limit = int(data.get("history_limit", 10))
+                self.marker_search_lines = int(data.get("marker_search_lines", 20))
+                self.font_family = str(data.get("font_family", "Consolas"))
+                self.font_size = int(data.get("font_size", 15))
+                self.window_geometry = data.get("window_geometry")
+                ctk.set_appearance_mode(self.appearance_mode)
+
+                normalized_json = self._serialize_config_payload()
+                if normalized_json == raw_text:
+                    self._last_saved_config_json = raw_text
+                else:
+                    self.save_presets_config(force=True)
+                return
+            except Exception:
+                pass
+        self.presets = [dict(p) for p in DEFAULT_PRESETS]
+        self.global_excludes = list(DEFAULT_GLOBAL_EXCLUDES)
+        self.corrupt_markers = list(DEFAULT_CORRUPT_MARKERS)
+        self.prompts = [dict(p) for p in DEFAULT_PROMPTS]
+        self.include_prompts_in_context = False
+        self.save_presets_config(force=True)
+
+    def save_presets_config(self, force: bool = False):
         try:
-            self.presets_file.write_text(
-                json.dumps(data, ensure_ascii=False, indent=2),
-                encoding="utf-8",
-            )
+            serialized = self._serialize_config_payload()
+            if not force and serialized == getattr(self, "_last_saved_config_json", None):
+                return
+            self.presets_file.write_text(serialized, encoding="utf-8")
+            self._last_saved_config_json = serialized
         except Exception as e:
             logger.error(f"Не удалось сохранить presets.json: {e}")
 

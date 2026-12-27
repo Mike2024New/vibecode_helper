@@ -18,6 +18,7 @@ class ContextTabMixin:
 
     def build_context_tab(self):
         self._stats_generation = 0
+        self._stats_debounce_after_id = None
         self.preset_stat_labels: list[ctk.CTkLabel] = []
         build_context_tab_layout(self)
         self.render_preset_cards()
@@ -31,14 +32,14 @@ class ContextTabMixin:
         self.presets[index]["selected"] = selected
         self.save_presets_config()
         self._update_group_buttons_counter()
-        self.refresh_all_presets_stats()
+        self.refresh_all_presets_stats(debounced=True)
 
     def on_toggle_include_prompts(self):
         self.include_prompts_in_context = bool(self.include_prompts_var.get())
         self.save_presets_config()
         state_lbl = "включено" if self.include_prompts_in_context else "выключено"
         self.log(f"[КОНТЕКСТ] Подмешивание активных промптов: {state_lbl}.")
-        self.refresh_all_presets_stats()
+        self.refresh_all_presets_stats(debounced=True)
 
     def render_preset_cards(self):
         for widget in self.presets_scroll.winfo_children():
@@ -74,7 +75,7 @@ class ContextTabMixin:
             )
             self.preset_stat_labels.append(stat_lbl)
 
-        self.refresh_all_presets_stats()
+        self.refresh_all_presets_stats(debounced=False)
 
     def _get_current_global_excludes(self) -> list[str]:
         if hasattr(self, "global_excl_entry"):
@@ -94,10 +95,14 @@ class ContextTabMixin:
             ),
         )
 
-    def refresh_all_presets_stats(self):
+    def refresh_all_presets_stats(self, debounced: bool = False):
         """Запускает фоновый пересчёт статистики для всех плашек и суммы выбранных."""
         if not self.presets or not self.preset_stat_labels:
             return
+
+        if getattr(self, "_stats_debounce_after_id", None) is not None:
+            self.after_cancel(self._stats_debounce_after_id)
+            self._stats_debounce_after_id = None
 
         self._stats_generation += 1
         for lbl in self.preset_stat_labels:
@@ -114,11 +119,23 @@ class ContextTabMixin:
                 text_color=("gray40", "gray65"),
             )
 
+        if debounced:
+            gen = self._stats_generation
+            self._stats_debounce_after_id = self.after(
+                120, lambda: self._dispatch_stats_worker(gen)
+            )
+        else:
+            self._dispatch_stats_worker(self._stats_generation)
+
+    def _dispatch_stats_worker(self, generation: int):
+        self._stats_debounce_after_id = None
+        if getattr(self, "_is_closing", False) or generation != self._stats_generation:
+            return
         compute_presets_stats_async(
             app=self,
             presets_snapshot=[dict(p) for p in self.presets],
             excludes_snapshot=self._get_current_global_excludes(),
-            generation=self._stats_generation,
+            generation=generation,
         )
 
     def open_preset_in_token_analyzer(self, preset: dict):
@@ -177,7 +194,7 @@ class ContextTabMixin:
         self.context_status_label.configure(text="✔ Исключения сохранены")
         self.after(2500, lambda: self.context_status_label.configure(text=""))
         self.log(f"[КОНТЕКСТ] Обновлён Global Excluded ({len(items)} правил)")
-        self.refresh_all_presets_stats()
+        self.refresh_all_presets_stats(debounced=False)
 
     def copy_context_by_preset(self, preset: dict, as_file: bool = False):
         self.global_excludes = self._get_current_global_excludes()

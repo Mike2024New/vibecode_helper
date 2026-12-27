@@ -24,6 +24,8 @@ from .window_state import WindowStateMixin
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("blue")
 
+MAX_LOG_LINES = 400
+
 
 class CodePasterApp(
     ctk.CTk,
@@ -60,6 +62,7 @@ class CodePasterApp(
         self._last_clipboard_hash: str | None = None
         self._pulse_after_id = None
         self._full_geometry_backup: str | None = None
+        self._last_mini_status: tuple[str, tuple[str, str]] | None = None
         self.session_id = uuid.uuid4().hex[:8]
 
         self.font_family = "Consolas"
@@ -147,6 +150,12 @@ class CodePasterApp(
     def log(self, message: str):
         self.log_box.configure(state="normal")
         self.log_box.insert("end", message + "\n")
+
+        total_lines = int(self.log_box.index("end-1c").split(".")[0])
+        if total_lines > MAX_LOG_LINES:
+            excess = total_lines - MAX_LOG_LINES
+            self.log_box.delete("1.0", f"{excess + 1}.0")
+
         self.log_box.see("end")
         self.log_box.configure(state="disabled")
 
@@ -158,4 +167,7 @@ class CodePasterApp(
                 if ("[ОШИБКА]" in first_line or "[ПРЕДУПРЕЖДЕНИЕ]" in first_line)
                 else ("#2e7d32", "#81c784")
             )
-            self.mini_status_label.configure(text=short_msg, text_color=color)
+            status_state = (short_msg, color)
+            if status_state != self._last_mini_status:
+                self._last_mini_status = status_state
+                self.mini_status_label.configure(text=short_msg, text_color=color)
