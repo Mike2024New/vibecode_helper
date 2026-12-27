@@ -11,10 +11,19 @@ class WindowStateMixin:
     """Управление конфигурацией (presets.json), геометрией окна и горячими клавишами."""
 
     def _ensure_system_prompts(self, loaded_prompts: list[dict]) -> list[dict]:
-        """Гарантирует наличие системных промптов (в начале списка), сохраняя их состояние enabled."""
+        """Гарантирует наличие системных промптов и актуальность их текста, сохраняя флаг enabled."""
         result = [dict(p) for p in loaded_prompts]
-        existing_ids = {p.get("id") for p in result if p.get("id")}
+        sys_defaults = {item["id"]: item for item in DEFAULT_PROMPTS}
 
+        for item in result:
+            pid = item.get("id")
+            if pid in sys_defaults:
+                default_item = sys_defaults[pid]
+                item["name"] = default_item["name"]
+                item["text"] = default_item["text"]
+                item["is_system"] = True
+
+        existing_ids = {p.get("id") for p in result if p.get("id")}
         for sys_item in reversed(DEFAULT_PROMPTS):
             if sys_item["id"] not in existing_ids:
                 result.insert(0, dict(sys_item))

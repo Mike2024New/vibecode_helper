@@ -48,23 +48,32 @@ DEFAULT_PRESETS = [
         "start_path": ".",
         "patterns": "*.log, *.bak",
         "include_only": False,
+        "selected": False,
     },
     {
         "name": "Логи (.log)",
         "start_path": ".",
         "patterns": "*.log",
         "include_only": True,
+        "selected": False,
     },
 ]
 
 DEFAULT_PROMPTS = [
     {
         "id": "sys_file_marker",
-        "name": "Маркер пути в блоках кода (системный)",
+        "name": "Теги начала, пути и конца файла (системный)",
         "text": (
-            "В первой строке каждого блока кода обязательно указывай относительный путь "
-            "к файлу в комментарии строго по формату: ~VibeCodeHelper.file:путь/к/файлу~ "
-            "(например: # ~VibeCodeHelper.file:backend/main.py~ или // ~VibeCodeHelper.file:src/app.ts~)."
+            "Каждый сгенерированный или изменённый файл обязательно оборачивай в три служебных тега "
+            "(можно в виде комментариев для соответствующего языка):\n"
+            "1) В самом начале файла: <VibeCodeHelper.start>\n"
+            "2) Следующей строкой относительный путь: <VibeCodeHelper.file:путь/к/файлу>\n"
+            "3) В самом конце файла: <VibeCodeHelper.end>\n"
+            "Пример для Python:\n"
+            "# <VibeCodeHelper.start>\n"
+            "# <VibeCodeHelper.file:backend/main.py>\n"
+            "...код файла...\n"
+            "# <VibeCodeHelper.end>"
         ),
         "enabled": True,
         "is_system": True,

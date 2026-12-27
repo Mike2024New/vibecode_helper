@@ -2,7 +2,14 @@ import re
 from pathlib import Path
 from loguru import logger
 
-MARKER_REGEX = re.compile(r"~VibeCodeH[ae]lper\.file:([^~\r\n]+)~", re.IGNORECASE)
+LEGACY_MARKER_REGEX = re.compile(r"~VibeCodeH[ae]lper\.file:([^~\r\n]+)~", re.IGNORECASE)
+TAG_START_REGEX = re.compile(r"<VibeCodeH[ae]lper\.start>", re.IGNORECASE)
+TAG_FILE_REGEX = re.compile(r"<VibeCodeH[ae]lper\.file:([^>\r\n]+)>", re.IGNORECASE)
+TAG_END_REGEX = re.compile(r"<VibeCodeH[ae]lper\.end>", re.IGNORECASE)
+
+EMPTY_COMMENT_WRAPPERS = {
+    "", "#", "//", "/**/", "*", "--", ";", "<!---->", '""""""', "''''''"
+}
 
 
 def clean_relative_path(raw_path: str) -> str:
@@ -40,16 +47,93 @@ def looks_like_file_path(candidate: str) -> bool:
     return False
 
 
+def _strip_tag_from_line(line: str, pattern: re.Pattern) -> tuple[bool, str]:
+    """Удаляет служебный тег из строки. Возвращает (удалять_ли_строку_целиком, остаток_строки)."""
+    without_tag = pattern.sub("", line).strip()
+    compact = re.sub(r"\s+", "", without_tag)
+    if compact in EMPTY_COMMENT_WRAPPERS:
+        return True, ""
+    return False, without_tag
+
+
+def _extract_tagged_block(lines: list[str], search_limit: int, trailing_newline: bool) -> tuple[str | None, str] | None:
+    """Извлекает блок между <VibeCodeHelper.start> и <VibeCodeHelper.end> с тегом <VibeCodeHelper.file:...>."""
+    start_idx: int | None = None
+    for idx in range(search_limit):
+        if TAG_START_REGEX.search(lines[idx]):
+            start_idx = idx
+            break
+
+    if start_idx is None:
+        return None
+
+    end_idx: int | None = None
+    for idx in range(start_idx + 1, len(lines)):
+        if TAG_END_REGEX.search(lines[idx]):
+            end_idx = idx
+            break
+
+    if end_idx is None:
+        return None
+
+    file_idx: int | None = None
+    detected_path: str | None = None
+    file_search_end = min(end_idx, start_idx + 1 + max(1, search_limit))
+
+    for idx in range(start_idx + 1, file_search_end):
+        match = TAG_FILE_REGEX.search(lines[idx])
+        if not match:
+            continue
+        candidate = clean_relative_path(match.group(1))
+        if looks_like_file_path(candidate):
+            file_idx = idx
+            detected_path = candidate
+            break
+
+    if file_idx is None or not detected_path:
+        return None
+
+    result_lines: list[str] = []
+
+    drop_start, start_leftover = _strip_tag_from_line(lines[start_idx], TAG_START_REGEX)
+    if not drop_start:
+        result_lines.append(start_leftover)
+
+    for idx in range(start_idx + 1, end_idx):
+        if idx == file_idx:
+            drop_file, file_leftover = _strip_tag_from_line(lines[idx], TAG_FILE_REGEX)
+            if not drop_file:
+                result_lines.append(file_leftover)
+        else:
+            result_lines.append(lines[idx])
+
+    drop_end, end_leftover = _strip_tag_from_line(lines[end_idx], TAG_END_REGEX)
+    if not drop_end:
+        result_lines.append(end_leftover)
+
+    cleaned_content = "\n".join(result_lines)
+    if trailing_newline and not cleaned_content.endswith("\n"):
+        cleaned_content += "\n"
+
+    return detected_path, cleaned_content
+
+
 def extract_path_from_code_marker(content: str, max_lines: int = 20) -> tuple[str | None, str]:
     """
-    Ищет маркер ~VibeCodeHelper.file:путь~ в первых max_lines строках.
-    Возвращает (очищенный_путь_или_None, код_без_строки_маркера).
+    Ищет блок <VibeCodeHelper.start> ... <VibeCodeHelper.file:путь> ... <VibeCodeHelper.end>
+    (или устаревший однострочный маркер ~VibeCodeHelper.file:путь~).
+    Возвращает (очищенный_путь_или_None, чистый_код_без_тегов_и_внешнего_текста).
     """
     lines = content.splitlines()
     search_limit = min(len(lines), max(1, max_lines))
+    trailing_newline = content.endswith("\n")
+
+    tagged = _extract_tagged_block(lines, search_limit, trailing_newline)
+    if tagged is not None:
+        return tagged
 
     for idx in range(search_limit):
-        match = MARKER_REGEX.search(lines[idx])
+        match = LEGACY_MARKER_REGEX.search(lines[idx])
         if not match:
             continue
 
@@ -57,19 +141,14 @@ def extract_path_from_code_marker(content: str, max_lines: int = 20) -> tuple[st
         if not looks_like_file_path(candidate):
             continue
 
-        line_without_marker = MARKER_REGEX.sub("", lines[idx]).strip()
-        compact_leftover = re.sub(r"\s+", "", line_without_marker)
-        empty_comment_wrappers = {
-            "", "#", "//", "/**/", "*", "--", ";", "<!---->", '""""""', "''''''"
-        }
-
-        if compact_leftover in empty_comment_wrappers:
+        drop_line, leftover = _strip_tag_from_line(lines[idx], LEGACY_MARKER_REGEX)
+        if drop_line:
             del lines[idx]
         else:
-            lines[idx] = line_without_marker
+            lines[idx] = leftover
 
         cleaned_content = "\n".join(lines)
-        if content.endswith("\n") and not cleaned_content.endswith("\n"):
+        if trailing_newline and not cleaned_content.endswith("\n"):
             cleaned_content += "\n"
 
         return candidate, cleaned_content

@@ -30,20 +30,54 @@ def test_looks_like_file_path():
     assert looks_like_file_path("a" * 300 + ".py") is False
 
 
-def test_extract_path_from_code_marker():
-    # Python / Bash комментарий в начале файла
-    py_code = "# ~VibeCodeHelper.file:backend/api/routes.py~\nfrom fastapi import APIRouter\n"
-    path, cleaned = extract_path_from_code_marker(py_code, max_lines=20)
+def test_extract_tagged_block_with_surrounding_noise():
+    raw_clip = (
+        "Вот обновлённый модуль, который решает задачу:\n"
+        "```python\n"
+        "# <VibeCodeHelper.start>\n"
+        "# <VibeCodeHelper.file:backend/api/routes.py>\n"
+        "from fastapi import APIRouter\n"
+        "router = APIRouter()\n"
+        "# <VibeCodeHelper.end>\n"
+        "```\n"
+        "Теперь можно перезапустить сервер!"
+    )
+    path, cleaned = extract_path_from_code_marker(raw_clip, max_lines=20)
     assert path == "backend/api/routes.py"
-    assert cleaned == "from fastapi import APIRouter\n"
+    assert cleaned == "from fastapi import APIRouter\nrouter = APIRouter()"
+    assert "<VibeCodeHelper" not in cleaned
+    assert "Вот обновлённый модуль" not in cleaned
+    assert "перезапустить сервер" not in cleaned
 
-    # JS / TS многострочный комментарий + толерантность к опечатке Halper
-    ts_code = "/* ~VibeCodeHalper.file:frontend/src/App.tsx~ */\nexport const App = () => null;\n"
+
+def test_extract_tagged_block_js_comments_and_missing_end():
+    ts_code = (
+        "// <VibeCodeHelper.start>\n"
+        "// <VibeCodeHelper.file:frontend/src/App.tsx>\n"
+        "export const App = () => null;\n"
+        "// <VibeCodeHelper.end>\n"
+    )
     path_ts, cleaned_ts = extract_path_from_code_marker(ts_code, max_lines=20)
     assert path_ts == "frontend/src/App.tsx"
     assert cleaned_ts == "export const App = () => null;\n"
 
-    # Маркер ниже лимита max_lines не должен находиться
+    # Если нет <VibeCodeHelper.end>, блок не должен считаться завершённым
+    incomplete = (
+        "# <VibeCodeHelper.start>\n"
+        "# <VibeCodeHelper.file:broken.py>\n"
+        "print(1)\n"
+    )
+    path_inc, unchanged = extract_path_from_code_marker(incomplete, max_lines=20)
+    assert path_inc is None
+    assert unchanged == incomplete
+
+
+def test_extract_path_from_legacy_code_marker():
+    py_code = "# ~VibeCodeHelper.file:backend/api/legacy.py~\nfrom fastapi import APIRouter\n"
+    path, cleaned = extract_path_from_code_marker(py_code, max_lines=20)
+    assert path == "backend/api/legacy.py"
+    assert cleaned == "from fastapi import APIRouter\n"
+
     deep_code = "\n" * 5 + "# ~VibeCodeHelper.file:late.py~\nprint(1)\n"
     path_none, unchanged = extract_path_from_code_marker(deep_code, max_lines=3)
     assert path_none is None
