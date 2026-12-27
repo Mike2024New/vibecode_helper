@@ -1,3 +1,4 @@
+import hashlib
 from tkinter import messagebox
 from loguru import logger
 
@@ -10,6 +11,10 @@ from ..file_ops import (
     resolve_safe_target,
     write_code_to_file,
 )
+
+
+def compute_clipboard_hash(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8", errors="replace")).hexdigest()
 
 
 def fill_path_from_clipboard(app):
@@ -34,52 +39,65 @@ def fill_path_from_clipboard(app):
         app.show_entry_hint("⚠ Нет пути в буфере")
 
 
-def execute_paste_code(app):
-    """Записывает текст из буфера обмена в целевой файл (по полю ввода или по маркеру в коде)."""
+def execute_paste_code(app, silent_if_no_marker: bool = False) -> bool:
+    """
+    Записывает текст из буфера обмена в целевой файл (по полю ввода или по маркеру в коде).
+    В режиме silent_if_no_marker (для авто-ловушки) тихо игнорирует буфер без маркера.
+    """
     try:
         clipboard_content = app.clipboard_get()
     except Exception:
-        app.log("[ОШИБКА] Буфер обмена пуст или содержит не текст.")
-        return
+        if not silent_if_no_marker:
+            app.log("[ОШИБКА] Буфер обмена пуст или содержит не текст.")
+        return False
 
     if not clipboard_content.strip():
-        app.log("[ОШИБКА] В буфере обмена только пробелы.")
-        return
+        if not silent_if_no_marker:
+            app.log("[ОШИБКА] В буфере обмена только пробелы.")
+        return False
 
-    clipboard_content = clipboard_content.replace("\r\n", "\n")
-    rel_path_str = clean_relative_path(app.path_entry.get())
+    normalized_clip = clipboard_content.replace("\r\n", "\n")
+    rel_path_str = "" if silent_if_no_marker else clean_relative_path(app.path_entry.get())
     from_marker = False
 
     if not rel_path_str:
         limit = getattr(app, "marker_search_lines", 20)
         detected_path, cleaned_code = extract_path_from_code_marker(
-            clipboard_content, max_lines=limit
+            normalized_clip, max_lines=limit
         )
         if not detected_path:
-            app.show_entry_hint(f"⚠ Путь не указан (нет маркера в первых {limit} стр.)")
-            app.log(
-                f"[ПРЕДУПРЕЖДЕНИЕ] Поле пути пустое, а маркер ~VibeCodeHelper.file:...~ "
-                f"в первых {limit} строках кода не найден!"
-            )
-            return
+            if not silent_if_no_marker:
+                app.show_entry_hint(f"⚠ Путь не указан (нет маркера в первых {limit} стр.)")
+                app.log(
+                    f"[ПРЕДУПРЕЖДЕНИЕ] Поле пути пустое, а маркер ~VibeCodeHelper.file:...~ "
+                    f"в первых {limit} строках кода не найден!"
+                )
+            return False
 
         rel_path_str = detected_path
-        clipboard_content = cleaned_code
+        code_to_write = cleaned_code
         from_marker = True
+    else:
+        code_to_write = normalized_clip
 
-    if is_clipboard_just_path(clipboard_content, rel_path_str):
-        app.log("[ОШИБКА] В буфере обмена сейчас путь, а не код! Скопируй код файла.")
-        logger.warning(f"Попытка вставки пути вместо кода для файла: {rel_path_str}")
-        return
+    if is_clipboard_just_path(code_to_write, rel_path_str):
+        if not silent_if_no_marker:
+            app.log("[ОШИБКА] В буфере обмена сейчас путь, а не код! Скопируй код файла.")
+            logger.warning(f"Попытка вставки пути вместо кода для файла: {rel_path_str}")
+        return False
 
     success, msg, action_type, old_raw = write_code_to_file(
-        app.project_root, rel_path_str, clipboard_content
+        app.project_root, rel_path_str, code_to_write
     )
     if success:
+        app._last_clipboard_hash = compute_clipboard_hash(normalized_clip)
         app.path_entry.delete(0, "end")
         app.entry_hint_label.configure(text="")
-        if from_marker:
+        if silent_if_no_marker:
+            msg = f"{msg} [авто-ловушка ⚡]"
+        elif from_marker:
             msg = f"{msg} [по маркеру]"
+
         app.history.record(
             action_type=action_type,
             project_root=app.project_root,
@@ -88,7 +106,11 @@ def execute_paste_code(app):
             summary=msg,
         )
         app.render_history_list()
+        if hasattr(app, "pulse_paste_buttons"):
+            app.pulse_paste_buttons()
+
     app.log(msg)
+    return success
 
 
 def execute_delete_file(app):

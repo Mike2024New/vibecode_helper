@@ -14,6 +14,12 @@ def setup_sample_project(root: Path):
     (root / ".git").mkdir()
     (root / ".git" / "config").write_text("[core]\n", encoding="utf-8")
 
+    (root / "copies").mkdir()
+    (root / "copies" / "temp_context.txt").write_text("дубликат контекста\n", encoding="utf-8")
+
+    (root / "logs").mkdir()
+    (root / "logs" / "vibecode.log").write_text("2026-01-01 INFO\n", encoding="utf-8")
+
     (root / "CONTEXT_MAIN.md").write_text("# Архитектура\n", encoding="utf-8")
     (root / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00")
 
@@ -39,10 +45,13 @@ def test_context_exclude_mode_and_tree(tmp_path: Path):
     assert stats["lines"] == len(payload.splitlines())
     assert stats["tokens"] > 0
     assert "📁 .git [содержимое скрыто]" in payload
+    assert "📁 copies [содержимое скрыто]" in payload
+    assert "📁 logs [содержимое скрыто]" in payload
     assert "ФАЙЛ: backend/main.py" in payload
     assert "ФАЙЛ: frontend/index.tsx" in payload
     assert "app.log" not in payload
     assert "logo.png" not in payload
+    assert "temp_context.txt" not in payload
 
 
 def test_context_include_only_inversion_mode(tmp_path: Path):

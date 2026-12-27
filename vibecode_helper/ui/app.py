@@ -13,6 +13,7 @@ from ..config import (
 )
 from ..history import HistoryManager
 from ..logger_setup import ensure_gitignore, setup_logger
+from .auto_watch import AutoWatchMixin
 from .mini_bar import build_mini_mode_frame
 from .tab_context import ContextTabMixin
 from .tab_main import MainTabMixin
@@ -28,6 +29,7 @@ ctk.set_default_color_theme("blue")
 class CodePasterApp(
     ctk.CTk,
     WindowStateMixin,
+    AutoWatchMixin,
     MainTabMixin,
     ContextTabMixin,
     PromptsTabMixin,
@@ -52,6 +54,10 @@ class CodePasterApp(
         self.project_root = str(default_root)
         self.is_pinned = False
         self.is_compact_mode = False
+        self.is_auto_watch = False
+        self._auto_watch_after_id = None
+        self._last_clipboard_hash: str | None = None
+        self._pulse_after_id = None
         self._full_geometry_backup: str | None = None
         self.session_id = uuid.uuid4().hex[:8]
 
@@ -168,11 +174,13 @@ class CodePasterApp(
     def change_font_family(self, new_family: str):
         self.font_family = new_family
         self.apply_fonts()
+        self.save_presets_config()
 
     def change_font_size(self, value: float):
         self.font_size = int(round(value))
         self.font_size_label.configure(text=f"{self.font_size} px")
         self.apply_fonts()
+        self.save_presets_config()
 
     def apply_fonts(self):
         self.path_entry.configure(font=(self.font_family, self.font_size))

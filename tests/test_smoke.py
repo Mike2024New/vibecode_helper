@@ -8,7 +8,7 @@ from vibecode_helper.ui.app import CodePasterApp
 
 
 def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
-    """Smoke-тест: запуск GUI, вкладки, компактный режим и сохранение полной геометрии."""
+    """Smoke-тест: запуск GUI, вкладки, компактный режим, авто-ловушка и сохранение геометрии."""
     fake_entry = tmp_path / "main.py"
     monkeypatch.setattr(app_module, "get_app_executable_path", lambda: fake_entry)
 
@@ -32,16 +32,37 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         application.update()
         assert application.is_compact_mode is True
 
+        # 3. Проверяем работу авто-ловушки буфера с маркером
+        application.clipboard_clear()
+        application.clipboard_append("старый текст без маркера")
+        application.update()
+
+        application.toggle_auto_watch()
+        assert application.is_auto_watch is True
+
+        application.clipboard_clear()
+        application.clipboard_append("# ~VibeCodeHelper.file:auto_created.py~\nprint(42)\n")
+        application.update()
+        application._poll_clipboard_for_marker()
+        application.update()
+
+        created_file = tmp_path / "auto_created.py"
+        assert created_file.exists()
+        assert created_file.read_text(encoding="utf-8") == "print(42)\n"
+
+        application.toggle_auto_watch()
+        assert application.is_auto_watch is False
+
         application.toggle_compact_mode()
         application.update()
         assert application.is_compact_mode is False
 
-        # 3. Переключаем подмешивание промптов в контекст
+        # 4. Переключаем подмешивание промптов в контекст
         application.include_prompts_var.set(True)
         application.on_toggle_include_prompts()
         assert application.include_prompts_in_context is True
 
-        # 4. Снова включаем мини-режим перед закрытием, чтобы проверить защиту геометрии
+        # 5. Снова включаем мини-режим перед закрытием, чтобы проверить защиту геометрии
         application.toggle_compact_mode()
         application.update()
 

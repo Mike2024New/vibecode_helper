@@ -8,6 +8,7 @@ from .main_actions import (
     fill_path_from_clipboard,
 )
 
+
 class MainTabMixin:
     """Логика и интерфейс вкладки «Главная»."""
 
@@ -15,7 +16,7 @@ class MainTabMixin:
         self.tab_main.grid_columnconfigure(0, weight=1)
         self.tab_main.grid_rowconfigure(2, weight=1)
 
-        # --- Верхняя строка: Корень + Миникнопка копирования + Компактный режим + Поверх ---
+        # --- Верхняя строка: Корень + Миникнопка копирования + Авто-ловушка + Компактный режим + Поверх ---
         top_frame = ctk.CTkFrame(self.tab_main, fg_color="transparent")
         top_frame.grid(row=0, column=0, padx=8, pady=(4, 4), sticky="ew")
 
@@ -66,6 +67,19 @@ class MainTabMixin:
         )
         self.compact_btn.pack(side="right", padx=(0, 6))
 
+        self.auto_watch_btn = ctk.CTkButton(
+            top_frame,
+            text="⚡",
+            width=34,
+            height=30,
+            font=("Arial", 14),
+            fg_color=("gray78", "#3a3a3a"),
+            hover_color=("gray68", "#4a4a4a"),
+            text_color=("gray10", "white"),
+            command=self.toggle_auto_watch,
+        )
+        self.auto_watch_btn.pack(side="right", padx=(0, 6))
+
         self.entry_hint_label = ctk.CTkLabel(
             top_frame,
             text="",
@@ -90,14 +104,17 @@ class MainTabMixin:
         self.path_entry.bind("<Button-1>", self.on_entry_click)
         self.path_entry.bind("<Return>", lambda _event: self.paste_code_to_file())
 
-        ctk.CTkButton(
+        self.main_paste_btn = ctk.CTkButton(
             mid_frame,
             text="Вставить",
             width=105,
             height=42,
             font=("Arial", 14, "bold"),
+            fg_color="#1F6AA5",
+            hover_color="#144870",
             command=self.paste_code_to_file,
-        ).grid(row=0, column=1, padx=(0, 8))
+        )
+        self.main_paste_btn.grid(row=0, column=1, padx=(0, 8))
 
         ctk.CTkButton(
             mid_frame,

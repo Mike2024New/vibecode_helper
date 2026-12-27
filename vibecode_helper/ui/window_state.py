@@ -33,6 +33,8 @@ class WindowStateMixin:
                 self.appearance_mode = data.get("appearance_mode", "dark")
                 self.history_limit = int(data.get("history_limit", 10))
                 self.marker_search_lines = int(data.get("marker_search_lines", 20))
+                self.font_family = str(data.get("font_family", "Consolas"))
+                self.font_size = int(data.get("font_size", 15))
                 self.window_geometry = data.get("window_geometry")
                 ctk.set_appearance_mode(self.appearance_mode)
                 self.save_presets_config()
@@ -57,6 +59,8 @@ class WindowStateMixin:
             "appearance_mode": self.appearance_mode,
             "history_limit": self.history_limit,
             "marker_search_lines": self.marker_search_lines,
+            "font_family": getattr(self, "font_family", "Consolas"),
+            "font_size": getattr(self, "font_size", 15),
             "window_geometry": self.window_geometry,
         }
         try:

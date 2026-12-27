@@ -1,7 +1,8 @@
 import customtkinter as ctk
 
+
 def build_mini_mode_frame(app) -> ctk.CTkFrame:
-    """Создаёт компактную панель мини-режима (статус + кнопки развернуть/поверх + Вставить)."""
+    """Создаёт компактную панель мини-режима (статус + авто-ловушка/развернуть/поверх + Вставить)."""
     frame = ctk.CTkFrame(app, corner_radius=8)
     frame.grid_columnconfigure(0, weight=1)
     frame.grid_rowconfigure(1, weight=1)
@@ -19,6 +20,19 @@ def build_mini_mode_frame(app) -> ctk.CTkFrame:
     )
     app.mini_status_label.grid(row=0, column=0, padx=(0, 6), sticky="ew")
 
+    app.mini_auto_watch_btn = ctk.CTkButton(
+        top_row,
+        text="⚡",
+        width=32,
+        height=28,
+        font=("Arial", 13),
+        fg_color=("gray78", "#3a3a3a"),
+        hover_color=("gray68", "#4a4a4a"),
+        text_color=("gray10", "white"),
+        command=app.toggle_auto_watch,
+    )
+    app.mini_auto_watch_btn.grid(row=0, column=1, padx=(0, 4))
+
     app.mini_expand_btn = ctk.CTkButton(
         top_row,
         text="🗖",
@@ -30,7 +44,7 @@ def build_mini_mode_frame(app) -> ctk.CTkFrame:
         text_color=("gray10", "white"),
         command=app.toggle_compact_mode,
     )
-    app.mini_expand_btn.grid(row=0, column=1, padx=(0, 4))
+    app.mini_expand_btn.grid(row=0, column=2, padx=(0, 4))
 
     app.mini_pin_btn = ctk.CTkButton(
         top_row,
@@ -43,14 +57,17 @@ def build_mini_mode_frame(app) -> ctk.CTkFrame:
         text_color=("gray10", "white"),
         command=app.toggle_pin,
     )
-    app.mini_pin_btn.grid(row=0, column=2)
+    app.mini_pin_btn.grid(row=0, column=3)
 
-    ctk.CTkButton(
+    app.mini_paste_btn = ctk.CTkButton(
         frame,
         text="Вставить",
         height=44,
         font=("Arial", 15, "bold"),
+        fg_color="#1F6AA5",
+        hover_color="#144870",
         command=app.paste_code_to_file,
-    ).grid(row=1, column=0, padx=10, pady=(2, 10), sticky="nsew")
+    )
+    app.mini_paste_btn.grid(row=1, column=0, padx=10, pady=(2, 10), sticky="nsew")
 
     return frame

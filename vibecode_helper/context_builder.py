@@ -2,6 +2,8 @@ import fnmatch
 import re
 from pathlib import Path
 
+INTERNAL_EXCLUDES = ("copies", "logs", ".pytest_cache")
+
 
 def estimate_tokens_smart(text: str) -> tuple[int, int, int]:
     """Оценивает количество токенов с учётом разного веса кириллицы и латиницы/кода."""
@@ -114,6 +116,10 @@ def generate_context_payload(
     include_only = bool(preset.get("include_only", False))
 
     all_global_excludes = list(global_excludes)
+    for internal_dir in INTERNAL_EXCLUDES:
+        if internal_dir not in all_global_excludes:
+            all_global_excludes.append(internal_dir)
+
     if extra_ignore_dir and extra_ignore_dir not in all_global_excludes:
         all_global_excludes.append(extra_ignore_dir)
 
