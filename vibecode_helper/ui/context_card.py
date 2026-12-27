@@ -6,13 +6,14 @@ def create_preset_card(
     parent,
     row_idx: int,
     preset: dict,
+    on_toggle_select: Callable[[int, bool], None],
     on_analyze: Callable[[dict], None],
     on_copy_text: Callable[[dict], None],
     on_copy_file: Callable[[dict], None],
     on_edit: Callable[[int], None],
     on_delete: Callable[[int], None],
 ) -> ctk.CTkLabel:
-    """Создаёт одну строку-плашку шаблона и возвращает виджет лейбла статистики."""
+    """Создаёт одну строку-плашку шаблона с чекбоксом группы и возвращает лейбл статистики."""
     card = ctk.CTkFrame(
         parent,
         fg_color=("gray95", "#2b2b2b"),
@@ -21,11 +22,21 @@ def create_preset_card(
         border_color=("gray75", "#3d3d3d"),
     )
     card.grid(row=row_idx, column=0, padx=4, pady=4, sticky="ew")
-    card.grid_columnconfigure(0, weight=1)
+    card.grid_columnconfigure(1, weight=1)
 
-    # Колонка 0: Название и правила шаблона
+    # Колонка 0: Чекбокс выбора плашки для группового копирования
+    sel_var = ctk.BooleanVar(value=bool(preset.get("selected", False)))
+    ctk.CTkCheckBox(
+        card,
+        text="",
+        width=24,
+        variable=sel_var,
+        command=lambda i=row_idx, v=sel_var: on_toggle_select(i, v.get()),
+    ).grid(row=0, column=0, padx=(10, 2), pady=8)
+
+    # Колонка 1: Название и правила шаблона
     info_box = ctk.CTkFrame(card, fg_color="transparent")
-    info_box.grid(row=0, column=0, padx=(10, 6), pady=5, sticky="ew")
+    info_box.grid(row=0, column=1, padx=(2, 6), pady=5, sticky="ew")
 
     ctk.CTkLabel(
         info_box,
@@ -37,8 +48,8 @@ def create_preset_card(
     mode_badge = "ТОЛЬКО" if preset.get("include_only") else "КРОМЕ"
     start_lbl = preset.get("start_path", ".")
     patterns_preview = preset.get("patterns", "").replace("\n", ", ")
-    if len(patterns_preview) > 36:
-        patterns_preview = patterns_preview[:33] + "..."
+    if len(patterns_preview) > 34:
+        patterns_preview = patterns_preview[:31] + "..."
 
     sub_text = f"Папка: {start_lbl} | {mode_badge}: {patterns_preview or '—'}"
     ctk.CTkLabel(
@@ -49,7 +60,7 @@ def create_preset_card(
         anchor="w",
     ).pack(anchor="w")
 
-    # Колонка 1: Выделенный цветной бейдж со статистикой (токены и строки)
+    # Колонка 2: Выделенный цветной бейдж со статистикой (токены и строки)
     stat_badge = ctk.CTkFrame(
         card,
         fg_color=("gray88", "#20262e"),
@@ -57,7 +68,7 @@ def create_preset_card(
         border_width=1,
         border_color=("gray75", "#2f3b4a"),
     )
-    stat_badge.grid(row=0, column=1, padx=(4, 6), pady=6)
+    stat_badge.grid(row=0, column=2, padx=(4, 6), pady=6)
 
     stat_lbl = ctk.CTkLabel(
         stat_badge,
@@ -69,7 +80,7 @@ def create_preset_card(
     )
     stat_lbl.pack()
 
-    # Колонка 2: Компактная кнопка перехода в аналитику (📊)
+    # Колонка 3: Компактная кнопка перехода в аналитику (📊)
     ctk.CTkButton(
         card,
         text="📊",
@@ -80,33 +91,33 @@ def create_preset_card(
         hover_color="#311B92",
         text_color="white",
         command=lambda p=preset: on_analyze(p),
-    ).grid(row=0, column=2, padx=3, pady=6)
+    ).grid(row=0, column=3, padx=3, pady=6)
 
-    # Колонка 3: Копировать как текст
+    # Колонка 4: Копировать как текст
     ctk.CTkButton(
         card,
         text="📋 Текст",
-        width=92,
+        width=88,
         height=34,
         font=("Arial", 12, "bold"),
         fg_color="#1565C0",
         hover_color="#0D47A1",
         command=lambda p=preset: on_copy_text(p),
-    ).grid(row=0, column=3, padx=3, pady=6)
+    ).grid(row=0, column=4, padx=3, pady=6)
 
-    # Колонка 4: Копировать как файл (.txt в буфер)
+    # Колонка 5: Копировать как файл (.txt в буфер)
     ctk.CTkButton(
         card,
         text="📄 Файл",
-        width=92,
+        width=88,
         height=34,
         font=("Arial", 12, "bold"),
         fg_color="#00695C",
         hover_color="#004D40",
         command=lambda p=preset: on_copy_file(p),
-    ).grid(row=0, column=4, padx=3, pady=6)
+    ).grid(row=0, column=5, padx=3, pady=6)
 
-    # Колонка 5: Редактирование
+    # Колонка 6: Редактирование
     ctk.CTkButton(
         card,
         text="✎",
@@ -117,9 +128,9 @@ def create_preset_card(
         hover_color=("gray68", "#505050"),
         text_color=("gray10", "white"),
         command=lambda i=row_idx: on_edit(i),
-    ).grid(row=0, column=5, padx=3, pady=6)
+    ).grid(row=0, column=6, padx=3, pady=6)
 
-    # Колонка 6: Удаление
+    # Колонка 7: Удаление
     ctk.CTkButton(
         card,
         text="✕",
@@ -129,6 +140,6 @@ def create_preset_card(
         fg_color="#8e2424",
         hover_color="#b71c1c",
         command=lambda i=row_idx: on_delete(i),
-    ).grid(row=0, column=6, padx=(3, 8), pady=6)
+    ).grid(row=0, column=7, padx=(3, 8), pady=6)
 
     return stat_lbl

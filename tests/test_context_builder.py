@@ -1,6 +1,13 @@
 from pathlib import Path
-from vibecode_helper.context_builder import estimate_tokens_smart, generate_context_payload
-from vibecode_helper.ui.context_actions import build_context_with_optional_prompts
+from vibecode_helper.context_builder import (
+    estimate_tokens_smart,
+    generate_context_payload,
+    generate_group_context_payload,
+)
+from vibecode_helper.ui.context_actions import (
+    build_context_with_optional_prompts,
+    build_group_context_with_optional_prompts,
+)
 
 
 def setup_sample_project(root: Path):
@@ -40,7 +47,7 @@ def test_context_exclude_mode_and_tree(tmp_path: Path):
     )
 
     assert ok is True
-    assert stats["files"] == 3  # main.py, index.tsx, CONTEXT_MAIN.md
+    assert stats["files"] == 3
     assert stats["code_lines"] == 3
     assert stats["lines"] == len(payload.splitlines())
     assert stats["tokens"] > 0
@@ -71,9 +78,103 @@ def test_context_logs_preset_sees_logs_dir(tmp_path: Path):
     )
 
     assert ok is True
-    assert stats["files"] == 2  # backend/app.log и logs/vibecode.log
+    assert stats["files"] == 2
     assert "ФАЙЛ: logs/vibecode.log" in payload
     assert "ФАЙЛ: backend/app.log" in payload
+
+
+def test_group_context_merges_without_duplicates(tmp_path: Path):
+    setup_sample_project(tmp_path)
+
+    preset_all = {
+        "name": "Весь проект",
+        "start_path": ".",
+        "patterns": "*.log",
+        "include_only": False,
+    }
+    preset_backend = {
+        "name": "Backend",
+        "start_path": "backend",
+        "patterns": "*.log",
+        "include_only": False,
+    }
+    preset_logs = {
+        "name": "Логи (.log)",
+        "start_path": ".",
+        "patterns": "*.log",
+        "include_only": True,
+    }
+
+    ok, payload, stats = generate_group_context_payload(
+        project_root=str(tmp_path),
+        presets=[preset_all, preset_backend, preset_logs],
+        global_excludes=[".git", "*.png"],
+    )
+
+    assert ok is True
+    assert stats["files"] == 5
+    assert payload.count("ФАЙЛ: backend/main.py") == 1
+    assert "ГРУППА ШАБЛОНОВ (3): Весь проект, Backend, Логи (.log)" in payload
+
+
+def test_group_context_edge_cases_and_prompts(tmp_path: Path):
+    setup_sample_project(tmp_path)
+
+    # 1. Пустая группа отклоняется
+    ok_empty, _, _ = generate_group_context_payload(
+        project_root=str(tmp_path),
+        presets=[],
+        global_excludes=[".git"],
+    )
+    assert ok_empty is False
+
+    # 2. Группа из 1 шаблона использует обычный заголовок одиночного шаблона
+    preset_backend = {
+        "name": "Backend",
+        "start_path": "backend",
+        "patterns": "*.log",
+        "include_only": False,
+    }
+    ok_single, payload_single, stats_single = generate_group_context_payload(
+        project_root=str(tmp_path),
+        presets=[preset_backend],
+        global_excludes=[".git"],
+    )
+    assert ok_single is True
+    assert stats_single["files"] == 1
+    assert "ШАБЛОН КОНТЕКСТА: Backend" in payload_single
+
+    # 3. Пустая плашка в группе не мешает валидной + подмешивание промптов в группу
+    preset_missing = {
+        "name": "Несуществующая",
+        "start_path": "unknown_folder",
+        "patterns": "",
+        "include_only": False,
+    }
+    preset_logs = {
+        "name": "Логи (.log)",
+        "start_path": ".",
+        "patterns": "*.log",
+        "include_only": True,
+    }
+    prompts = [
+        {"name": "Правило", "text": "Отвечай кратко", "enabled": True},
+    ]
+
+    ok_grp, payload_grp, stats_grp = build_group_context_with_optional_prompts(
+        project_root=str(tmp_path),
+        presets=[preset_missing, preset_backend, preset_logs],
+        global_excludes=[".git", "*.png"],
+        extra_ignore_dir=None,
+        include_prompts=True,
+        prompts=prompts,
+    )
+    assert ok_grp is True
+    assert stats_grp["files"] == 3
+    assert stats_grp["presets_count"] == 2
+    assert stats_grp["prompts_count"] == 1
+    assert payload_grp.count("VibeCodeHelper (prompts):") == 1
+    assert "1. [Правило]: Отвечай кратко" in payload_grp
 
 
 def test_context_include_only_inversion_mode(tmp_path: Path):
@@ -120,7 +221,6 @@ def test_build_context_with_optional_prompts(tmp_path: Path):
         {"name": "Выключенный", "text": "Не добавлять", "enabled": False},
     ]
 
-    # 1. Свитч выключен -> промпты не добавляются
     ok_off, payload_off, stats_off = build_context_with_optional_prompts(
         project_root=str(tmp_path),
         preset=preset,
@@ -133,7 +233,6 @@ def test_build_context_with_optional_prompts(tmp_path: Path):
     assert "VibeCodeHelper (prompts):" not in payload_off
     assert "prompts_count" not in stats_off
 
-    # 2. Свитч включён -> активные промпты подшиты в конец, статистика пересчитана
     ok_on, payload_on, stats_on = build_context_with_optional_prompts(
         project_root=str(tmp_path),
         preset=preset,

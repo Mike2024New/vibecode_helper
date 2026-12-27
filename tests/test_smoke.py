@@ -8,8 +8,10 @@ from vibecode_helper.ui.app import CodePasterApp
 
 
 def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
-    """Smoke-тест: запуск GUI, вкладки, компактный режим, авто-ловушка и сохранение геометрии."""
+    """Smoke-тест: GUI, вкладки, компактный режим, авто-ловушка, группы контекста и сохранение."""
     fake_entry = tmp_path / "main.py"
+    (tmp_path / "sample.py").write_text("x = 1\n", encoding="utf-8")
+    (tmp_path / "app.log").write_text("INFO ok\n", encoding="utf-8")
     monkeypatch.setattr(app_module, "get_app_executable_path", lambda: fake_entry)
 
     try:
@@ -57,16 +59,34 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         application.update()
         assert application.is_compact_mode is False
 
-        # 4. Переключаем подмешивание промптов в контекст
+        # 4. Проверяем групповой выбор плашек на вкладке Контекст
+        application.tabview.set("📦 Контекст")
+        application.update()
+        assert len(application.presets) >= 2
+
+        application.toggle_preset_selected(0, True)
+        application.toggle_preset_selected(1, True)
+        application.update()
+
+        assert application.group_copy_text_btn.cget("text") == "📋 Текст (2)"
+        assert application.group_copy_file_btn.cget("text") == "📄 Файл (2)"
+
+        application.copy_selected_group(as_file=False)
+        application.update()
+        copied_group = application.clipboard_get()
+        assert "ГРУППА ШАБЛОНОВ (2):" in copied_group
+        assert "sample.py" in copied_group
+        assert "app.log" in copied_group
+
+        # 5. Переключаем подмешивание промптов в контекст
         application.include_prompts_var.set(True)
         application.on_toggle_include_prompts()
         assert application.include_prompts_in_context is True
 
-        # 5. Снова включаем мини-режим перед закрытием, чтобы проверить защиту геометрии
+        # 6. Снова включаем мини-режим перед закрытием, чтобы проверить защиту геометрии
         application.toggle_compact_mode()
         application.update()
 
-        assert len(application.presets) >= 1
         assert any(p.get("is_system") for p in application.prompts)
     finally:
         application.on_closing()
@@ -75,5 +95,6 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
     assert presets_file.exists()
     saved_data = json.loads(presets_file.read_text(encoding="utf-8"))
     assert saved_data["include_prompts_in_context"] is True
-    # При закрытии из компактного режима не должна сохраняться ширина 340px
+    assert saved_data["presets"][0]["selected"] is True
+    assert saved_data["presets"][1]["selected"] is True
     assert not str(saved_data.get("window_geometry", "")).startswith("340x110")

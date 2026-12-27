@@ -5,107 +5,33 @@ from ..config import is_frozen_exe
 from .context_actions import (
     build_context_with_optional_prompts,
     compute_presets_stats_async,
+    execute_group_copy,
     execute_preset_copy,
 )
 from .context_card import create_preset_card
+from .context_widgets import build_context_tab_layout
 from .preset_dialog import PresetEditorDialog
 
 
 class ContextTabMixin:
-    """Логика и интерфейс вкладки «📦 Контекст»."""
+    """Логика и обработчики вкладки «📦 Контекст»."""
 
     def build_context_tab(self):
-        self.tab_context.grid_columnconfigure(0, weight=1)
-        self.tab_context.grid_rowconfigure(1, weight=1)
-
         self._stats_generation = 0
         self.preset_stat_labels: list[ctk.CTkLabel] = []
-
-        header_row = ctk.CTkFrame(self.tab_context, fg_color="transparent")
-        header_row.grid(row=0, column=0, padx=8, pady=(4, 6), sticky="ew")
-
-        ctk.CTkLabel(
-            header_row,
-            text="Плашки шаблонов (выберите формат копирования):",
-            font=("Arial", 13, "bold"),
-        ).pack(side="left")
-
-        ctk.CTkButton(
-            header_row,
-            text="➕ Добавить плашку",
-            width=155,
-            height=30,
-            font=("Arial", 13, "bold"),
-            fg_color="#2e7d32",
-            hover_color="#1b5e20",
-            command=self.open_add_preset_dialog,
-        ).pack(side="right")
-
-        self.include_prompts_var = ctk.BooleanVar(
-            value=bool(getattr(self, "include_prompts_in_context", False))
-        )
-        self.include_prompts_switch = ctk.CTkSwitch(
-            header_row,
-            text="💬 + Промпты",
-            variable=self.include_prompts_var,
-            font=("Arial", 12, "bold"),
-            command=self.on_toggle_include_prompts,
-        )
-        self.include_prompts_switch.pack(side="right", padx=(0, 14))
-
-        self.presets_scroll = ctk.CTkScrollableFrame(
-            self.tab_context,
-            height=135,
-            fg_color=("gray88", "#1e1e1e"),
-            corner_radius=8,
-        )
-        self.presets_scroll.grid(row=1, column=0, padx=8, pady=(0, 8), sticky="nsew")
-        self.presets_scroll.grid_columnconfigure(0, weight=1)
-
+        build_context_tab_layout(self)
         self.render_preset_cards()
 
-        excl_frame = ctk.CTkFrame(
-            self.tab_context, fg_color=("gray84", "#242424"), corner_radius=8
-        )
-        excl_frame.grid(row=2, column=0, padx=8, pady=(0, 6), sticky="ew")
-        excl_frame.grid_columnconfigure(0, weight=1)
+    def _update_group_buttons_counter(self):
+        selected_count = sum(1 for p in self.presets if p.get("selected", False))
+        self.group_copy_text_btn.configure(text=f"📋 Текст ({selected_count})")
+        self.group_copy_file_btn.configure(text=f"📄 Файл ({selected_count})")
 
-        excl_top = ctk.CTkFrame(excl_frame, fg_color="transparent")
-        excl_top.grid(row=0, column=0, padx=10, pady=(6, 2), sticky="ew")
-
-        ctk.CTkLabel(
-            excl_top,
-            text="Global Excluded (всегда скрыты в дереве и исключены из кода):",
-            font=("Arial", 12, "bold"),
-            text_color=("#e65100", "#ffb74d"),
-        ).pack(side="left")
-
-        self.context_status_label = ctk.CTkLabel(
-            excl_top,
-            text="",
-            font=("Consolas", 12, "bold"),
-            text_color=("#2e7d32", "#81c784"),
-        )
-        self.context_status_label.pack(side="right")
-
-        excl_bottom = ctk.CTkFrame(excl_frame, fg_color="transparent")
-        excl_bottom.grid(row=1, column=0, padx=10, pady=(2, 8), sticky="ew")
-        excl_bottom.grid_columnconfigure(0, weight=1)
-
-        self.global_excl_entry = ctk.CTkEntry(
-            excl_bottom, height=32, font=("Consolas", 12)
-        )
-        self.global_excl_entry.grid(row=0, column=0, padx=(0, 8), sticky="ew")
-        self.global_excl_entry.insert(0, ", ".join(self.global_excludes))
-
-        ctk.CTkButton(
-            excl_bottom,
-            text="Сохранить",
-            width=95,
-            height=32,
-            font=("Arial", 12, "bold"),
-            command=self.save_global_excludes_from_ui,
-        ).grid(row=0, column=1)
+    def toggle_preset_selected(self, index: int, selected: bool):
+        self.presets[index]["selected"] = selected
+        self.save_presets_config()
+        self._update_group_buttons_counter()
+        self.refresh_all_presets_stats()
 
     def on_toggle_include_prompts(self):
         self.include_prompts_in_context = bool(self.include_prompts_var.get())
@@ -119,13 +45,19 @@ class ContextTabMixin:
             widget.destroy()
 
         self.preset_stat_labels = []
+        self._update_group_buttons_counter()
+
         if not self.presets:
             ctk.CTkLabel(
                 self.presets_scroll,
-                text="Нет шаблонов. Нажмите «➕ Добавить плашку», чтобы создать первый.",
+                text="Нет шаблонов. Нажмите «➕ Добавить», чтобы создать первый.",
                 text_color=("gray40", "gray65"),
                 font=("Arial", 13),
             ).grid(row=0, column=0, pady=25)
+            self.group_sum_label.configure(
+                text="Группа не выбрана (отметьте плашки галочкой)",
+                text_color=("gray40", "gray65"),
+            )
             return
 
         for idx, preset in enumerate(self.presets):
@@ -133,6 +65,7 @@ class ContextTabMixin:
                 parent=self.presets_scroll,
                 row_idx=idx,
                 preset=preset,
+                on_toggle_select=self.toggle_preset_selected,
                 on_analyze=self.open_preset_in_token_analyzer,
                 on_copy_text=lambda p: self.copy_context_by_preset(p, as_file=False),
                 on_copy_file=lambda p: self.copy_context_by_preset(p, as_file=True),
@@ -162,7 +95,7 @@ class ContextTabMixin:
         )
 
     def refresh_all_presets_stats(self):
-        """Запускает фоновый пересчёт статистики для всех плашек."""
+        """Запускает фоновый пересчёт статистики для всех плашек и суммы выбранных."""
         if not self.presets or not self.preset_stat_labels:
             return
 
@@ -170,6 +103,16 @@ class ContextTabMixin:
         for lbl in self.preset_stat_labels:
             if lbl.winfo_exists():
                 lbl.configure(text="⏳ расчёт...", text_color=("gray40", "gray65"))
+
+        if any(p.get("selected", False) for p in self.presets):
+            self.group_sum_label.configure(
+                text="⏳ расчёт суммы группы...", text_color=("gray40", "gray65")
+            )
+        else:
+            self.group_sum_label.configure(
+                text="Группа не выбрана (отметьте плашки галочкой)",
+                text_color=("gray40", "gray65"),
+            )
 
         compute_presets_stats_async(
             app=self,
@@ -203,15 +146,18 @@ class ContextTabMixin:
         dlg = PresetEditorDialog(self)
         self.wait_window(dlg)
         if dlg.result:
+            dlg.result["selected"] = False
             self.presets.append(dlg.result)
             self.save_presets_config()
             self.render_preset_cards()
             self.log(f"[КОНТЕКСТ] Добавлена плашка: {dlg.result['name']}")
 
     def open_edit_preset_dialog(self, index: int):
+        was_selected = bool(self.presets[index].get("selected", False))
         dlg = PresetEditorDialog(self, preset=self.presets[index])
         self.wait_window(dlg)
         if dlg.result:
+            dlg.result["selected"] = was_selected
             self.presets[index] = dlg.result
             self.save_presets_config()
             self.render_preset_cards()
@@ -238,6 +184,22 @@ class ContextTabMixin:
         self.save_presets_config()
 
         ok, status_short, log_msg = execute_preset_copy(self, preset, as_file)
+        if not ok:
+            self._show_context_error(status_short)
+            return
+
+        self.context_status_label.configure(
+            text=status_short, text_color=("#2e7d32", "#81c784")
+        )
+        self.after(4500, lambda: self.context_status_label.configure(text=""))
+        self.log(log_msg)
+
+    def copy_selected_group(self, as_file: bool = False):
+        self.global_excludes = self._get_current_global_excludes()
+        self.save_presets_config()
+
+        selected_presets = [p for p in self.presets if p.get("selected", False)]
+        ok, status_short, log_msg = execute_group_copy(self, selected_presets, as_file)
         if not ok:
             self._show_context_error(status_short)
             return
