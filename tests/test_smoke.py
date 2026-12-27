@@ -1,4 +1,5 @@
 import json
+import sys
 from pathlib import Path
 from tkinter import TclError
 import pytest
@@ -16,7 +17,7 @@ def _t_file(p: str) -> str:
 
 
 def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
-    """Smoke-тест: GUI, вкладки, компактный режим, авто-ловушка, пакетный режим и группы."""
+    """Smoke-тест: GUI, все 6 вкладок, мини-режим, авто-ловушка, пакеты, группы и блокнот."""
     fake_entry = tmp_path / "main.py"
     (tmp_path / "sample.py").write_text("x = 1\n", encoding="utf-8")
     (tmp_path / "app.log").write_text("INFO ok\n", encoding="utf-8")
@@ -30,8 +31,15 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
     try:
         application.update()
 
-        # 1. Проверяем все 5 вкладок
-        expected_tabs = ["Главная", "📦 Контекст", "💬 Промпты", "📊 Токены", "⚙ Настройки"]
+        # 1. Проверяем все 6 вкладок (включая новый Блокнот)
+        expected_tabs = [
+            "Главная",
+            "📦 Контекст",
+            "💬 Промпты",
+            "📊 Токены",
+            "📝 Блокнот",
+            "⚙ Настройки",
+        ]
         for tab_name in expected_tabs:
             application.tabview.set(tab_name)
             application.update()
@@ -126,7 +134,6 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         assert "sample.py" in copied_group
         assert "app.log" in copied_group
 
-        # Проверяем парсинг и копирование точечных файлов через SpecificFilesDialog
         spec_dlg = SpecificFilesDialog(application)
         spec_dlg.input_box.insert("1.0", "Не хватает файлов sample.py и missing.py")
         spec_dlg.copy_detected_files(as_file=False)
@@ -135,12 +142,43 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         assert "Точечный выбор файлов (1 шт.)" in copied_specific
         assert "ФАЙЛ: sample.py" in copied_specific
 
-        # 6. Переключаем подмешивание промптов в контекст
+        # 6. Проверяем вкладку «📝 Блокнот»: вставка из буфера, промпты, копирование и очистка
+        application.tabview.set("📝 Блокнот")
+        application.update()
+
+        application.clipboard_clear()
+        application.clipboard_append("Черновик задачи для ИИ")
+        application.update()
+
+        application.paste_clipboard_to_notepad()
+        assert "Черновик задачи для ИИ" in application.notepad_textbox.get("1.0", "end-1c")
+        assert "ток." in application.notepad_stats_label.cget("text")
+
+        application.append_prompts_to_notepad()
+        notepad_full = application.notepad_textbox.get("1.0", "end-1c")
+        assert "VibeCodeHelper (prompts):" in notepad_full
+
+        application.copy_notepad_content(as_file=False)
+        application.update()
+        assert "Черновик задачи для ИИ" in application.clipboard_get()
+
+        if sys.platform == "win32":
+            application.copy_notepad_content(as_file=True)
+            application.update()
+            copies_dir = tmp_path / "copies"
+            assert copies_dir.exists()
+            assert any(p.name.startswith("notepad_note_") for p in copies_dir.iterdir())
+
+        application.clear_notepad()
+        assert application.notepad_textbox.get("1.0", "end-1c") == ""
+        assert application.notepad_stats_label.cget("text").startswith("≈ 0 ток.")
+
+        # 7. Переключаем подмешивание промптов в контекст
         application.include_prompts_var.set(True)
         application.on_toggle_include_prompts()
         assert application.include_prompts_in_context is True
 
-        # 7. Снова включаем мини-режим перед закрытием, чтобы проверить защиту геометрии
+        # 8. Снова включаем мини-режим перед закрытием, чтобы проверить защиту геометрии
         application.toggle_compact_mode()
         application.update()
 

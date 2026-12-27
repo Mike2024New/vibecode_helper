@@ -1,6 +1,6 @@
 [project]
 name = "copy-chat"
-version = "1.4.0"
+version = "1.5.0"
 description = "VibeCode Helper — портативная desktop-утилита для комфортного вайбкодинга с веб-чатами ИИ"
 readme = "README.md"
 requires-python = ">=3.12"

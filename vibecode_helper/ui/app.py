@@ -15,6 +15,7 @@ from .auto_watch import AutoWatchMixin
 from .mini_bar import build_mini_mode_frame
 from .tab_context import ContextTabMixin
 from .tab_main import MainTabMixin
+from .tab_notepad import NotepadTabMixin
 from .tab_prompts import PromptsTabMixin
 from .tab_settings import SettingsTabMixin
 from .tab_tokens import TokensTabMixin
@@ -36,6 +37,7 @@ class CodePasterApp(
     ContextTabMixin,
     PromptsTabMixin,
     TokensTabMixin,
+    NotepadTabMixin,
     SettingsTabMixin,
 ):
     def __init__(self):
@@ -130,12 +132,14 @@ class CodePasterApp(
         self.tab_context = self.tabview.add("📦 Контекст")
         self.tab_prompts = self.tabview.add("💬 Промпты")
         self.tab_tokens = self.tabview.add("📊 Токены")
+        self.tab_notepad = self.tabview.add("📝 Блокнот")
         self.tab_settings = self.tabview.add("⚙ Настройки")
 
         self.build_main_tab()
         self.build_context_tab()
         self.build_prompts_tab()
         self.build_tokens_tab()
+        self.build_notepad_tab()
         self.build_settings_tab()
 
         self.mini_frame = build_mini_mode_frame(self)

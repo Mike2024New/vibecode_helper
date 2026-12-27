@@ -82,6 +82,8 @@ class WindowModesMixin:
 
     def apply_fonts(self):
         self.path_entry.configure(font=(self.font_family, self.font_size))
+        if hasattr(self, "notepad_textbox"):
+            self.notepad_textbox.configure(font=(self.font_family, self.font_size))
         small_font = (self.font_family, max(11, self.font_size - 2))
         self.log_box.configure(font=small_font)
         self.token_textbox.configure(font=small_font)

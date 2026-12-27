@@ -2,7 +2,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-FALLBACK_VERSION = "1.4.0"
+FALLBACK_VERSION = "1.5.0"
 
 DEFAULT_CORRUPT_MARKERS = [
     "Используйте код с осторожностью.",
@@ -118,4 +118,3 @@ def get_app_version() -> str:
             except Exception:
                 pass
     return FALLBACK_VERSION
-
