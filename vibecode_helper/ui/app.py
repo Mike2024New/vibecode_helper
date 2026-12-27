@@ -1,4 +1,3 @@
-# ~VibeCodeHelper.file:vibecode_helper/ui/app.py~
 import uuid
 from pathlib import Path
 from tkinter import filedialog
@@ -10,6 +9,7 @@ from ..history import HistoryManager
 from ..logger_setup import ensure_gitignore, setup_logger
 from .tab_context import ContextTabMixin
 from .tab_main import MainTabMixin
+from .tab_prompts import PromptsTabMixin
 from .tab_settings import SettingsTabMixin
 from .tab_tokens import TokensTabMixin
 from .window_state import WindowStateMixin
@@ -23,6 +23,7 @@ class CodePasterApp(
     WindowStateMixin,
     MainTabMixin,
     ContextTabMixin,
+    PromptsTabMixin,
     TokensTabMixin,
     SettingsTabMixin,
 ):
@@ -54,6 +55,7 @@ class CodePasterApp(
 
         self.presets: list[dict] = []
         self.global_excludes: list[str] = []
+        self.prompts: list[dict] = []
         self.load_presets_config()
 
         self.history = HistoryManager(max_items=self.history_limit)
@@ -103,11 +105,13 @@ class CodePasterApp(
 
         self.tab_main = self.tabview.add("Главная")
         self.tab_context = self.tabview.add("📦 Контекст")
+        self.tab_prompts = self.tabview.add("💬 Промпты")
         self.tab_tokens = self.tabview.add("📊 Токены")
         self.tab_settings = self.tabview.add("⚙ Настройки")
 
         self.build_main_tab()
         self.build_context_tab()
+        self.build_prompts_tab()
         self.build_tokens_tab()
         self.build_settings_tab()
 

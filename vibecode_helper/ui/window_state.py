@@ -1,15 +1,24 @@
-# ~VibeCodeHelper.file:vibecode_helper/ui/window_state.py~
 import json
 import re
 import customtkinter as ctk
 from loguru import logger
 
 from ..clipboard_files import cleanup_copies_dir
-from ..config import DEFAULT_GLOBAL_EXCLUDES, DEFAULT_PRESETS
+from ..config import DEFAULT_GLOBAL_EXCLUDES, DEFAULT_PRESETS, DEFAULT_PROMPTS
 
 
 class WindowStateMixin:
     """Управление конфигурацией (presets.json), геометрией окна и горячими клавишами."""
+
+    def _ensure_system_prompts(self, loaded_prompts: list[dict]) -> list[dict]:
+        """Гарантирует наличие системных промптов (в начале списка), сохраняя их состояние enabled."""
+        result = [dict(p) for p in loaded_prompts]
+        existing_ids = {p.get("id") for p in result if p.get("id")}
+
+        for sys_item in reversed(DEFAULT_PROMPTS):
+            if sys_item["id"] not in existing_ids:
+                result.insert(0, dict(sys_item))
+        return result
 
     def load_presets_config(self):
         if self.presets_file.exists():
@@ -17,22 +26,26 @@ class WindowStateMixin:
                 data = json.loads(self.presets_file.read_text(encoding="utf-8"))
                 self.presets = data.get("presets", DEFAULT_PRESETS)
                 self.global_excludes = data.get("global_excludes", DEFAULT_GLOBAL_EXCLUDES)
+                self.prompts = self._ensure_system_prompts(data.get("prompts", []))
                 self.appearance_mode = data.get("appearance_mode", "dark")
                 self.history_limit = int(data.get("history_limit", 10))
                 self.marker_search_lines = int(data.get("marker_search_lines", 20))
                 self.window_geometry = data.get("window_geometry")
                 ctk.set_appearance_mode(self.appearance_mode)
+                self.save_presets_config()
                 return
             except Exception:
                 pass
         self.presets = [dict(p) for p in DEFAULT_PRESETS]
         self.global_excludes = list(DEFAULT_GLOBAL_EXCLUDES)
+        self.prompts = [dict(p) for p in DEFAULT_PROMPTS]
         self.save_presets_config()
 
     def save_presets_config(self):
         data = {
             "presets": self.presets,
             "global_excludes": self.global_excludes,
+            "prompts": self.prompts,
             "appearance_mode": self.appearance_mode,
             "history_limit": self.history_limit,
             "marker_search_lines": self.marker_search_lines,

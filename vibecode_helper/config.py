@@ -54,6 +54,20 @@ DEFAULT_PRESETS = [
     },
 ]
 
+DEFAULT_PROMPTS = [
+    {
+        "id": "sys_file_marker",
+        "name": "Маркер пути в блоках кода (системный)",
+        "text": (
+            "В первой строке каждого блока кода обязательно указывай относительный путь "
+            "к файлу в комментарии строго по формату: ~VibeCodeHelper.file:путь/к/файлу~ "
+            "(например: # ~VibeCodeHelper.file:backend/main.py~ или // ~VibeCodeHelper.file:src/app.ts~)."
+        ),
+        "enabled": True,
+        "is_system": True,
+    }
+]
+
 
 def is_frozen_exe() -> bool:
     return bool(getattr(sys, "frozen", False))
