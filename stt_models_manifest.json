@@ -1,0 +1,51 @@
+{
+  "verify_sha256": true,
+  "models": [
+    {
+      "folder_name": "gigaam-v3-e2e-ctc",
+      "repo_id": "istupakov/gigaam-v3-onnx",
+      "source_url": "https://huggingface.co",
+      "base_resolve_url": "https://huggingface.co",
+      "title": "gigaam-v3-e2e-ctc",
+      "description": "GigaAM v3 E2E — расставляет пунктуацию и числа прописью",
+      "license": "MIT",
+      "authors": "SberDevices / ai-sage (GigaAM), Ilya Stupakov (ONNX)",
+      "meta_files": [
+        "v3_e2e_ctc.yaml",
+        "v3_e2e_ctc_vocab.txt"
+      ],
+      "int8_file": "v3_e2e_ctc.int8.onnx",
+      "fp32_file": "v3_e2e_ctc.onnx",
+      "sha256": {
+        "v3_e2e_ctc.int8.onnx": "2e3fcb7a7b66030336fd10c2fcfb033bd1dc7e1bf238fe5cfd83b1d0cfc9d28e",
+        "v3_e2e_ctc.onnx": "377701bd33568f4733feec2db5b2dc12544fd09a5a5dfa69ccf55d161f84027a",
+        "v3_e2e_ctc.yaml": "e67eca3a311ad7c8813d36dff6b8eeba7ad3459fd811d6faea2a26535754a358",
+        "v3_e2e_ctc_vocab.txt": "142de7570b3de5b3035ce111a89c228e80e6085273731d944093ddf24fa539cd"
+      }
+    },
+    {
+      "folder_name": "gigaam-multilingual-ctc-onnx",
+      "repo_id": "istupakov/gigaam-multilingual-ctc-onnx",
+      "source_url": "https://huggingface.co",
+      "base_resolve_url": "https://huggingface.co",
+      "title": "gigaam-multilingual-ctc-onnx",
+      "description": "Мультиязычная — отлично понимает англицизмы и термины",
+      "license": "MIT",
+      "authors": "SberDevices / ai-sage (GigaAM), Ilya Stupakov (ONNX)",
+      "meta_files": [
+        "config.json",
+        "multilingual_ctc.yaml",
+        "multilingual_vocab.txt"
+      ],
+      "int8_file": "multilingual_ctc.int8.onnx",
+      "fp32_file": "multilingual_ctc.onnx",
+      "sha256": {
+        "config.json": "dc078b91afa01d76669a0827c570e8865bd676bd357d97e8b8f4050592f06951",
+        "multilingual_ctc.int8.onnx": "e08e27ae5669b39f0c378fae101bbbb9a80505f74f9b66719c309bf5b894a480",
+        "multilingual_ctc.onnx": "8bc803289f9cb5147ee95451fd9bdba219b1ecf1ddcd59a3651177c103c9eeec",
+        "multilingual_ctc.yaml": "b0235f72dc1ebee082162527d1576c6a6915647a22e5b0414d0c5bbc43c026ab",
+        "multilingual_vocab.txt": "4d130287892e1099fedfb3f93c4b4cf8a263151158801680b28977d1be4133f4"
+      }
+    }
+  ]
+}

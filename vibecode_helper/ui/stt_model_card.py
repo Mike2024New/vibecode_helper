@@ -1,3 +1,4 @@
+import webbrowser
 from typing import Callable
 import customtkinter as ctk
 
@@ -13,7 +14,7 @@ def create_builtin_stt_card(
     is_downloading: bool,
     on_start_download: Callable[[ModelInstallState, bool], None],
 ):
-    """Создаёт карточку встроенной модели GigaAM с радиокнопкой и кнопками скачивания/докачки."""
+    """Создаёт карточку встроенной модели GigaAM с радиокнопкой, ссылкой на HF, лицензией и кнопками."""
     spec = state.spec
     card = ctk.CTkFrame(
         parent,
@@ -80,16 +81,54 @@ def create_builtin_stt_card(
         anchor="w",
     ).pack(anchor="w")
 
+    meta_row = ctk.CTkFrame(info_box, fg_color="transparent")
+    meta_row.pack(fill="x", anchor="w", pady=(2, 0))
+
+    source_url = spec.get_source_url()
+    sha_note = " | 🔒 SHA-256" if spec.sha256 else ""
+    source_btn = ctk.CTkButton(
+        meta_row,
+        text=f"🔗 Hugging Face{sha_note}",
+        width=20,
+        height=20,
+        font=("Consolas", 10, "underline"),
+        fg_color="transparent",
+        hover_color=("gray85", "#383838"),
+        text_color=("#1565C0", "#64b5f6"),
+        anchor="w",
+        command=lambda u=source_url: webbrowser.open(u),
+    )
+    source_btn.pack(side="left")
+    attach_tooltip(
+        source_btn,
+        f"Открыть официальный источник в браузере:\n{source_url}\n(Целостность проверяется по SHA-256 из stt_models_manifest.json)",
+    )
+
+    lic_lbl = ctk.CTkLabel(
+        meta_row,
+        text=f"📜 {spec.license_name}",
+        font=("Consolas", 10, "bold"),
+        text_color=("gray40", "gray65"),
+        padx=8,
+    )
+    lic_lbl.pack(side="left")
+    attach_tooltip(
+        lic_lbl,
+        f"Лицензия: {spec.license_name} License\nАвторы: {spec.authors}\nПодробнее см. в файле THIRD_PARTY_NOTICES.md",
+    )
+
     # Правая колонка: создаём контейнер кнопок ТОЛЬКО если есть доступные действия
     has_actions = state.has_partial or (not state.is_installed) or (not state.has_fp32)
     if not has_actions:
-        ctk.CTkLabel(
+        full_lbl = ctk.CTkLabel(
             card,
             text="✔ Полная",
             font=("Consolas", 11, "bold"),
             text_color=("#2e7d32", "#81c784"),
             padx=10,
-        ).grid(row=0, column=2, padx=(4, 10), pady=8, sticky="e")
+        )
+        full_lbl.grid(row=0, column=2, padx=(4, 10), pady=8, sticky="e")
+        attach_tooltip(full_lbl, "Скачаны обе версии весов (INT8 и FP32), SHA-256 подтверждён")
         return
 
     actions_box = ctk.CTkFrame(card, fg_color="transparent", height=30)
@@ -110,7 +149,7 @@ def create_builtin_stt_card(
             command=lambda s=state: on_start_download(s, False),
         )
         resume_btn.pack(side="left")
-        attach_tooltip(resume_btn, "Продолжить загрузку модели с места обрыва")
+        attach_tooltip(resume_btn, "Продолжить загрузку модели с места обрыва (с проверкой SHA-256)")
     elif not state.is_installed:
         int8_btn = ctk.CTkButton(
             actions_box,
@@ -124,7 +163,7 @@ def create_builtin_stt_card(
             command=lambda s=state: on_start_download(s, False),
         )
         int8_btn.pack(side="left", padx=(0, 4))
-        attach_tooltip(int8_btn, "Скачать быструю квантованную версию (~235 МБ)")
+        attach_tooltip(int8_btn, "Скачать быструю квантованную версию (~235 МБ) с проверкой SHA-256")
 
         full_btn = ctk.CTkButton(
             actions_box,
@@ -138,7 +177,7 @@ def create_builtin_stt_card(
             command=lambda s=state: on_start_download(s, True),
         )
         full_btn.pack(side="left")
-        attach_tooltip(full_btn, "Скачать обе версии весов: INT8 + FP32 (~1.15 ГБ)")
+        attach_tooltip(full_btn, "Скачать обе версии весов: INT8 + FP32 (~1.15 ГБ) с проверкой SHA-256")
     elif not state.has_fp32:
         add_fp32_btn = ctk.CTkButton(
             actions_box,
@@ -152,4 +191,4 @@ def create_builtin_stt_card(
             command=lambda s=state: on_start_download(s, True),
         )
         add_fp32_btn.pack(side="left")
-        attach_tooltip(add_fp32_btn, "Докачать полные веса FP32 (~920 МБ)")
+        attach_tooltip(add_fp32_btn, "Докачать полные веса FP32 (~920 МБ) с проверкой SHA-256")

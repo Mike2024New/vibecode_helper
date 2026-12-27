@@ -91,20 +91,34 @@ def build_stt_model_dialog_ui(dialog):
 
     ctk.CTkLabel(
         quant_card,
-        text="Точность весов при запуске:",
+        text="Точность весов:",
         font=("Arial", 12, "bold"),
-    ).pack(side="left", padx=(12, 10), pady=8)
+    ).pack(side="left", padx=(12, 8), pady=8)
 
     dialog.quant_switch = ctk.CTkSegmentedButton(
         quant_card,
         values=["⚡ INT8 (быстрее)", "🎯 FP32 (точнее)"],
-        width=260,
+        width=240,
         height=28,
         font=("Arial", 12),
     )
     is_int8 = bool(getattr(dialog.parent_app, "stt_prefer_int8", True))
     dialog.quant_switch.set("⚡ INT8 (быстрее)" if is_int8 else "🎯 FP32 (точнее)")
     dialog.quant_switch.pack(side="left", pady=8)
+
+    dialog.verify_sha_var = ctk.BooleanVar(value=bool(getattr(dialog, "_verify_sha256", False)))
+    dialog.verify_sha_chk = ctk.CTkCheckBox(
+        quant_card,
+        text="🔒 Проверка SHA-256",
+        variable=dialog.verify_sha_var,
+        font=("Arial", 11, "bold"),
+        command=dialog.on_toggle_verify_sha256,
+    )
+    dialog.verify_sha_chk.pack(side="right", padx=(8, 12), pady=8)
+    attach_tooltip(
+        dialog.verify_sha_chk,
+        "Сверять SHA-256 хеш-суммы файлов из stt_models_manifest.json при скачивании",
+    )
 
     btn_row = ctk.CTkFrame(dialog, fg_color="transparent")
     btn_row.grid(row=5, column=0, padx=16, pady=(0, 14), sticky="ew")

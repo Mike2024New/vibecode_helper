@@ -2,10 +2,12 @@ import threading
 import customtkinter as ctk
 
 from ..stt_downloader import (
-    BUILTIN_STT_MODELS,
+    DEFAULT_VERIFY_SHA256,
     ModelInstallState,
     download_stt_model,
     get_model_install_state,
+    load_stt_manifest_with_options,
+    save_stt_manifest_verify_flag,
 )
 from .stt_dialog_widgets import build_stt_model_dialog_ui
 from .stt_model_card import create_builtin_stt_card
@@ -20,10 +22,11 @@ class STTModelDialog(ctk.CTkToplevel):
         self.models = []
         self._cancel_event: threading.Event | None = None
         self._is_downloading = False
+        self._verify_sha256 = DEFAULT_VERIFY_SHA256
 
         self.title("🎙 Модели STT (GigaAM ONNX)")
-        self.geometry("620x475")
-        self.minsize(560, 420)
+        self.geometry("640x510")
+        self.minsize(580, 440)
 
         if getattr(parent, "is_pinned", False):
             self.attributes("-topmost", True)
@@ -36,18 +39,32 @@ class STTModelDialog(ctk.CTkToplevel):
             value=getattr(parent, "stt_model", "gigaam-v3-e2e-ctc")
         )
 
+        app_dir = getattr(self.parent_app, "app_dir", None)
+        _, self._verify_sha256 = load_stt_manifest_with_options(app_dir)
+
         build_stt_model_dialog_ui(self)
         self.refresh_models_list()
+
+    def on_toggle_verify_sha256(self):
+        self._verify_sha256 = bool(self.verify_sha_var.get())
+        app_dir = getattr(self.parent_app, "app_dir", None)
+        save_stt_manifest_verify_flag(app_dir, self._verify_sha256)
 
     def refresh_models_list(self):
         for widget in self.models_scroll.winfo_children():
             widget.destroy()
 
+        app_dir = getattr(self.parent_app, "app_dir", None)
+        manifest_specs, verify_flag = load_stt_manifest_with_options(app_dir)
+        self._verify_sha256 = verify_flag
+        if hasattr(self, "verify_sha_var"):
+            self.verify_sha_var.set(verify_flag)
+
         models_root = self.parent_app.stt_engine.models_root
         self.models = self.parent_app.stt_engine.list_models()
 
         builtin_states: list[ModelInstallState] = [
-            get_model_install_state(models_root, spec) for spec in BUILTIN_STT_MODELS
+            get_model_install_state(models_root, spec) for spec in manifest_specs
         ]
 
         installed_names = [m.folder_name for m in self.models]
@@ -66,7 +83,7 @@ class STTModelDialog(ctk.CTkToplevel):
             )
             row_idx += 1
 
-        builtin_folders = {s.folder_name for s in BUILTIN_STT_MODELS}
+        builtin_folders = {s.folder_name for s in manifest_specs}
         for custom in self.models:
             if custom.folder_name in builtin_folders:
                 continue
@@ -113,6 +130,7 @@ class STTModelDialog(ctk.CTkToplevel):
 
         models_root = self.parent_app.stt_engine.models_root
         cancel_ev = self._cancel_event
+        verify_sha = bool(self.verify_sha_var.get())
 
         def on_progress(done_bytes: int, total_bytes: int, speed_mb_s: float, filename: str):
             ratio = min(1.0, done_bytes / total_bytes) if total_bytes > 0 else 0.0
@@ -139,6 +157,7 @@ class STTModelDialog(ctk.CTkToplevel):
                 include_fp32=include_fp32,
                 cancel_event=cancel_ev,
                 progress_callback=on_progress,
+                verify_sha256=verify_sha,
             )
 
             def finish_ui():

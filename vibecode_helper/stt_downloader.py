@@ -1,118 +1,102 @@
+import hashlib
 import os
 import threading
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 from loguru import logger
 
-HF_BASE_URL = os.environ.get("HF_ENDPOINT", "https://huggingface.co").rstrip("/")
-
-@dataclass(frozen=True)
-class STTModelSpec:
-    folder_name: str
-    repo_id: str
-    title: str
-    description: str
-    meta_files: tuple[str, ...]
-    int8_file: str
-    fp32_file: str
-
-BUILTIN_STT_MODELS: tuple[STTModelSpec, ...] = (
-    STTModelSpec(
-        folder_name="gigaam-v3-e2e-ctc",
-        repo_id="istupakov/gigaam-v3-onnx",
-        title="gigaam-v3-e2e-ctc",
-        description="GigaAM v3 E2E — расставляет пунктуацию и числа прописью",
-        meta_files=("v3_e2e_ctc.yaml", "v3_e2e_ctc_vocab.txt"),
-        int8_file="v3_e2e_ctc.int8.onnx",
-        fp32_file="v3_e2e_ctc.onnx",
-    ),
-    STTModelSpec(
-        folder_name="gigaam-multilingual-ctc-onnx",
-        repo_id="istupakov/gigaam-multilingual-ctc-onnx",
-        title="gigaam-multilingual-ctc-onnx",
-        description="Мультиязычная — отлично понимает англицизмы и термины",
-        meta_files=("config.json", "multilingual_ctc.yaml", "multilingual_vocab.txt"),
-        int8_file="multilingual_ctc.int8.onnx",
-        fp32_file="multilingual_ctc.onnx",
-    ),
+from .stt_manifest import (
+    BUILTIN_STT_MODELS,
+    DEFAULT_VERIFY_SHA256,
+    HF_BASE_URL,
+    MANIFEST_FILENAME,
+    ModelInstallState,
+    STTModelSpec,
+    get_model_install_state,
+    load_stt_manifest_with_options,
+    load_stt_models_manifest,
+    save_stt_manifest_verify_flag,
 )
 
-@dataclass
-class ModelInstallState:
-    spec: STTModelSpec
-    has_int8: bool
-    has_fp32: bool
-    has_partial: bool
-    partial_bytes: int
+__all__ = [
+    "BUILTIN_STT_MODELS",
+    "DEFAULT_VERIFY_SHA256",
+    "HF_BASE_URL",
+    "MANIFEST_FILENAME",
+    "ModelInstallState",
+    "STTModelSpec",
+    "compute_file_sha256",
+    "download_stt_model",
+    "get_model_install_state",
+    "load_stt_manifest_with_options",
+    "load_stt_models_manifest",
+    "save_stt_manifest_verify_flag",
+]
 
-    @property
-    def is_installed(self) -> bool:
-        return self.has_int8 or self.has_fp32
+TEXT_EXTENSIONS = frozenset({".txt", ".yaml", ".yml", ".json", ".md"})
 
-def get_model_install_state(models_root: Path, spec: STTModelSpec) -> ModelInstallState:
-    """Проверяет, какие веса модели уже скачаны, а какие остались в виде .part для докачки."""
-    model_dir = models_root / spec.folder_name
-    if not model_dir.exists() or not model_dir.is_dir():
-        return ModelInstallState(spec, False, False, False, 0)
 
-    has_int8 = (model_dir / spec.int8_file).is_file()
-    has_fp32 = (model_dir / spec.fp32_file).is_file()
+def compute_file_sha256(file_path: Path, normalize_crlf: bool = False) -> str:
+    """Вычисляет SHA-256 хеш файла потоково без загрузки всего файла в ОЗУ."""
+    hasher = hashlib.sha256()
+    with open(file_path, "rb") as f:
+        while True:
+            chunk = f.read(1024 * 1024)
+            if not chunk:
+                break
+            if normalize_crlf:
+                chunk = chunk.replace(b"\n", b"\r\n")
+            hasher.update(chunk)
+    return hasher.hexdigest().lower()
 
-    partial_bytes = 0
-    has_partial = False
-    for part_file in model_dir.glob("*.part"):
-        if part_file.is_file():
-            has_partial = True
-            try:
-                partial_bytes += part_file.stat().st_size
-            except OSError:
-                pass
 
-    return ModelInstallState(
-        spec=spec,
-        has_int8=has_int8,
-        has_fp32=has_fp32,
-        has_partial=has_partial,
-        partial_bytes=partial_bytes,
-    )
+def _verify_file_sha256(file_path: Path, expected_sha256: str) -> tuple[bool, str]:
+    expected = expected_sha256.strip().lower()
+    actual = compute_file_sha256(file_path, normalize_crlf=False)
+    if actual == expected:
+        return True, actual
 
-def build_hf_resolve_url(repo_id: str, filename: str, base_url: str = HF_BASE_URL) -> str:
-    return f"{base_url.rstrip('/')}/{repo_id}/resolve/main/{filename}?download=true"
+    if file_path.suffix.lower() in TEXT_EXTENSIONS:
+        actual_crlf = compute_file_sha256(file_path, normalize_crlf=True)
+        if actual_crlf == expected:
+            return True, actual
+
+    return False, actual
+
 
 def _download_single_file_resumable(
     url: str,
     dest_path: Path,
+    expected_sha256: str | None,
     cancel_event: threading.Event,
     on_bytes_progress: Callable[[int, int], None],
     base_downloaded: int,
     estimated_total_all: int,
     timeout: float = 20.0,
 ) -> tuple[bool, str, int]:
-    """
-    Скачивает один файл во временный .part с поддержкой HTTP Range-докачки.
-    Возвращает: (успех, сообщение_об_ошибке, итоговый_размер_файла_в_байтах).
-    """
+    """Скачивает один файл во временный .part с поддержкой HTTP Range-докачки и опциональной проверкой SHA-256."""
     if dest_path.is_file() and dest_path.stat().st_size > 0:
-        size = dest_path.stat().st_size
-        return True, "", size
+        if expected_sha256:
+            ok_hash, actual = _verify_file_sha256(dest_path, expected_sha256)
+            if not ok_hash:
+                logger.warning(f"Файл {dest_path.name} имеет неверный SHA-256 ({actual}), перекачиваем.")
+                dest_path.unlink(missing_ok=True)
+            else:
+                return True, "", dest_path.stat().st_size
+        else:
+            return True, "", dest_path.stat().st_size
 
     dest_path.parent.mkdir(parents=True, exist_ok=True)
     part_path = dest_path.with_name(dest_path.name + ".part")
     existing_offset = part_path.stat().st_size if part_path.is_file() else 0
 
-    headers = {
-        "User-Agent": "VibeCodeHelper/1.5 (https://github.com)",
-    }
-    hf_token = (
-        os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_HUB_TOKEN") or ""
-    ).strip()
+    headers = {"User-Agent": "VibeCodeHelper/1.5 (https://github.com)"}
+    hf_token = (os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_HUB_TOKEN") or "").strip()
     if hf_token:
         headers["Authorization"] = f"Bearer {hf_token}"
-
     if existing_offset > 0:
         headers["Range"] = f"bytes={existing_offset}-"
 
@@ -121,6 +105,11 @@ def _download_single_file_resumable(
         resp = urllib.request.urlopen(req, timeout=timeout)
     except urllib.error.HTTPError as e:
         if e.code == 416 and part_path.is_file() and part_path.stat().st_size > 0:
+            if expected_sha256:
+                ok_hash, _ = _verify_file_sha256(part_path, expected_sha256)
+                if not ok_hash:
+                    part_path.unlink(missing_ok=True)
+                    return False, f"Повреждённый кэш {dest_path.name} очищен, нажмите скачать заново.", 0
             part_path.replace(dest_path)
             return True, "", dest_path.stat().st_size
         return False, f"HTTP ошибка {e.code} при загрузке {dest_path.name}", existing_offset
@@ -162,8 +151,22 @@ def _download_single_file_resumable(
             downloaded_in_file,
         )
 
+    if expected_sha256:
+        ok_hash, actual_hash = _verify_file_sha256(part_path, expected_sha256)
+        if not ok_hash:
+            logger.error(
+                f"SHA-256 MISMATCH для {dest_path.name}: получено {actual_hash}, ожидалось {expected_sha256}"
+            )
+            part_path.unlink(missing_ok=True)
+            return (
+                False,
+                f"SHA-256 не совпал ({dest_path.name}): получено {actual_hash[:10]}… != {expected_sha256[:10]}…",
+                0,
+            )
+
     part_path.replace(dest_path)
     return True, "", downloaded_in_file
+
 
 def download_stt_model(
     models_root: Path,
@@ -171,17 +174,15 @@ def download_stt_model(
     include_fp32: bool,
     cancel_event: threading.Event,
     progress_callback: Callable[[int, int, float, str], None],
-    base_url: str = HF_BASE_URL,
+    base_url: str | None = None,
+    verify_sha256: bool = DEFAULT_VERIFY_SHA256,
 ) -> tuple[bool, str]:
-    """
-    Скачивает необходимые файлы модели в models_root / spec.folder_name с поддержкой докачки.
-    progress_callback(downloaded_bytes, total_bytes, speed_mb_s, current_filename).
-    """
+    """Скачивает файлы модели в models_root / spec.folder_name с докачкой и опциональной проверкой SHA-256."""
     model_dir = models_root / spec.folder_name
     model_dir.mkdir(parents=True, exist_ok=True)
 
     target_files = list(spec.meta_files) + [spec.int8_file]
-    if include_fp32:
+    if include_fp32 and spec.fp32_file:
         target_files.append(spec.fp32_file)
 
     estimated_total = 235 * 1024 * 1024 + (920 * 1024 * 1024 if include_fp32 else 0)
@@ -194,7 +195,7 @@ def download_stt_model(
     )
 
     logger.info(
-        f"STT DOWNLOAD: старт загрузки '{spec.folder_name}' (fp32={include_fp32}) из {base_url}"
+        f"STT DOWNLOAD: старт загрузки '{spec.folder_name}' (fp32={include_fp32}, sha256={verify_sha256})"
     )
 
     for filename in target_files:
@@ -202,7 +203,8 @@ def download_stt_model(
             return False, "Загрузка поставлена на паузу (можно продолжить позже)."
 
         dest_path = model_dir / filename
-        url = build_hf_resolve_url(spec.repo_id, filename, base_url=base_url)
+        url = spec.get_file_url(filename, override_base_url=base_url)
+        expected_hash = spec.sha256.get(filename) if verify_sha256 else None
 
         def on_file_progress(total_done: int, total_est: int, fn: str = filename):
             elapsed = max(0.1, time.monotonic() - start_time)
@@ -213,6 +215,7 @@ def download_stt_model(
         ok, err_msg, file_size = _download_single_file_resumable(
             url=url,
             dest_path=dest_path,
+            expected_sha256=expected_hash,
             cancel_event=cancel_event,
             on_bytes_progress=on_file_progress,
             base_downloaded=completed_bytes,
@@ -223,12 +226,8 @@ def download_stt_model(
             return False, err_msg
 
         completed_bytes += file_size
-        progress_callback(
-            completed_bytes,
-            max(estimated_total, completed_bytes),
-            0.0,
-            filename,
-        )
+        progress_callback(completed_bytes, max(estimated_total, completed_bytes), 0.0, filename)
 
+    suffix = " и проверена по SHA-256!" if verify_sha256 else " и готова к работе!"
     logger.info(f"STT DOWNLOAD: модель '{spec.folder_name}' успешно загружена.")
-    return True, f"Модель «{spec.folder_name}» успешно скачана и готова к работе!"
+    return True, f"Модель «{spec.folder_name}» скачана{suffix}"

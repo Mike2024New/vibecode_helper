@@ -3,12 +3,14 @@ import shutil
 import subprocess
 import sys
 import tomllib
+import zipfile
 from pathlib import Path
 from PIL import Image, ImageDraw
 
 APP_NAME = "VibeCodeHelper"
 ENTRY_SCRIPT = "main.py"
 ICON_NAME = "app.ico"
+RELEASE_ZIP_NAME = "win_x86_64.zip"
 
 COLLECT_ALL_PACKAGES = (
     "customtkinter",
@@ -22,6 +24,12 @@ HIDDEN_IMPORTS = (
     "sounddevice",
     "onnx_asr",
     "numpy",
+)
+
+RELEASE_EXTRA_FILES = (
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "stt_models_manifest.json",
 )
 
 
@@ -89,6 +97,19 @@ def run_tests(project_dir: Path):
         sys.exit(result.returncode)
 
 
+def create_release_zip(release_package_dir: Path, zip_path: Path):
+    """Упаковывает папку release/VibeCodeHelper в архив release/win_x86_64.zip."""
+    if zip_path.exists():
+        zip_path.unlink()
+
+    release_root = release_package_dir.parent
+    with zipfile.ZipFile(zip_path, mode="w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        for file_path in sorted(release_package_dir.rglob("*")):
+            if file_path.is_file():
+                arcname = file_path.relative_to(release_root).as_posix()
+                zf.write(file_path, arcname=arcname)
+
+
 def build():
     project_dir = Path(__file__).resolve().parent
     dist_dir = project_dir / "dist"
@@ -97,30 +118,34 @@ def build():
     icon_path = project_dir / ICON_NAME
     toml_path = project_dir / "pyproject.toml"
 
-    release_package_dir = project_dir / "release" / APP_NAME
+    release_root = project_dir / "release"
+    release_package_dir = release_root / APP_NAME
+    release_zip_path = release_root / RELEASE_ZIP_NAME
     version = read_project_version(project_dir)
 
-    print(f"[0/6] Синхронизация версии приложения (v{version})...")
+    print(f"[0/7] Синхронизация версии приложения (v{version})...")
     sync_version_in_presets(project_dir, version)
 
-    print("[1/6] Запуск автотестов (pytest)...")
+    print("[1/7] Запуск автотестов (pytest)...")
     run_tests(project_dir)
 
-    print("\n[2/6] Подготовка иконки приложения...")
+    print("\n[2/7] Подготовка иконки приложения...")
     if not icon_path.exists():
         generate_default_icon(icon_path)
         print(f" -> Сгенерирована новая иконка: {icon_path.name}")
     else:
         print(f" -> Используется существующая иконка: {icon_path.name}")
 
-    print("[3/6] Очистка предыдущих сборок...")
+    print("[3/7] Очистка предыдущих сборок...")
     for folder in (dist_dir, build_dir, release_package_dir):
         if folder.exists():
             shutil.rmtree(folder)
     if spec_file.exists():
         spec_file.unlink()
+    if release_zip_path.exists():
+        release_zip_path.unlink()
 
-    print(f"[4/6] Запуск PyInstaller для {ENTRY_SCRIPT} (v{version})...")
+    print(f"[4/7] Запуск PyInstaller для {ENTRY_SCRIPT} (v{version})...")
     cmd = [
         sys.executable,
         "-m",
@@ -155,20 +180,31 @@ def build():
         print(f"[ОШИБКА] Не найден собранный файл: {exe_source}")
         sys.exit(1)
 
-    print(f"[5/6] Упаковка релиза в {release_package_dir}...")
+    print(f"[5/7] Упаковка релиза в {release_package_dir}...")
     release_package_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(exe_source, release_package_dir / f"{APP_NAME}.exe")
 
-    print("[6/6] Удаление временных файлов сборки...")
+    for extra_name in RELEASE_EXTRA_FILES:
+        src_extra = project_dir / extra_name
+        if src_extra.exists():
+            shutil.copy2(src_extra, release_package_dir / extra_name)
+            print(f" -> Включён файл релиза: {extra_name}")
+
+    print("[6/7] Удаление временных файлов сборки...")
     shutil.rmtree(dist_dir, ignore_errors=True)
     shutil.rmtree(build_dir, ignore_errors=True)
     if spec_file.exists():
         spec_file.unlink()
 
+    print(f"[7/7] Создание релизного архива {release_zip_path.name}...")
+    create_release_zip(release_package_dir, release_zip_path)
+    zip_size_mb = release_zip_path.stat().st_size / (1024 * 1024)
+
     print("\n" + "=" * 55)
     print(f"[ГОТОВО] VibeCode Helper v{version} успешно собран:")
-    print(f" -> {release_package_dir}")
-    print(f"Просто скопируй папку '{APP_NAME}' в корень любого проекта!")
+    print(f" -> Папка: {release_package_dir}")
+    print(f" -> Архив: {release_zip_path} ({zip_size_mb:.1f} МБ)")
+    print(f"Просто распакуй '{APP_NAME}' в корень любого проекта!")
     print("=" * 55)
 
 
