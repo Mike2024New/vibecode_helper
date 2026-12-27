@@ -39,7 +39,7 @@ class SettingsTabMixin:
         )
         self.settings_root_label.pack(side="left", padx=12)
 
-        # Карточка 2: Тема и глубина истории отката
+        # Карточка 2: Тема, глубина истории и поиск маркера пути
         mid_card = ctk.CTkFrame(
             self.tab_settings, fg_color=("gray88", "#242424"), corner_radius=8
         )
@@ -66,7 +66,7 @@ class SettingsTabMixin:
         self.theme_switch.pack(side="left")
 
         hist_row = ctk.CTkFrame(mid_card, fg_color="transparent")
-        hist_row.pack(fill="x", padx=14, pady=(4, 8))
+        hist_row.pack(fill="x", padx=14, pady=(4, 4))
 
         ctk.CTkLabel(
             hist_row, text="Глубина истории (откат):", font=("Arial", 13, "bold")
@@ -89,6 +89,33 @@ class SettingsTabMixin:
             font=("Arial", 13, "bold"),
         )
         self.history_limit_label.pack(side="left")
+
+        marker_row = ctk.CTkFrame(mid_card, fg_color="transparent")
+        marker_row.pack(fill="x", padx=14, pady=(4, 8))
+
+        ctk.CTkLabel(
+            marker_row,
+            text="Поиск маркера пути в коде (первых строк):",
+            font=("Arial", 13, "bold"),
+        ).pack(side="left", padx=(0, 12))
+
+        self.marker_lines_slider = ctk.CTkSlider(
+            marker_row,
+            from_=1,
+            to=50,
+            number_of_steps=49,
+            width=160,
+            command=self.change_marker_search_lines,
+        )
+        self.marker_lines_slider.set(self.marker_search_lines)
+        self.marker_lines_slider.pack(side="left", padx=(0, 10))
+
+        self.marker_lines_label = ctk.CTkLabel(
+            marker_row,
+            text=f"{self.marker_search_lines} стр.",
+            font=("Arial", 13, "bold"),
+        )
+        self.marker_lines_label.pack(side="left")
 
         # Карточка 3: Настройки шрифта
         font_card = ctk.CTkFrame(
@@ -146,4 +173,9 @@ class SettingsTabMixin:
         self.history_header_label.configure(text=f"История изменений (до {self.history_limit}):")
         self.history.set_limit(self.history_limit)
         self.render_history_list()
+        self.save_presets_config()
+
+    def change_marker_search_lines(self, value: float):
+        self.marker_search_lines = int(round(value))
+        self.marker_lines_label.configure(text=f"{self.marker_search_lines} стр.")
         self.save_presets_config()

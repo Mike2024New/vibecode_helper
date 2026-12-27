@@ -2,13 +2,14 @@ import re
 from pathlib import Path
 from loguru import logger
 
+MARKER_REGEX = re.compile(r"~VibeCodeH[ae]lper\.file:([^~\r\n]+)~", re.IGNORECASE)
+
 
 def clean_relative_path(raw_path: str) -> str:
     cleaned = raw_path.strip().strip("`'\"")
     cleaned = re.sub(r"^\d+\.\s*", "", cleaned)
     cleaned = cleaned.strip().strip("`'\"")
     return cleaned.lstrip("/\\")
-
 
 
 def looks_like_file_path(candidate: str) -> bool:
@@ -39,6 +40,43 @@ def looks_like_file_path(candidate: str) -> bool:
     return False
 
 
+def extract_path_from_code_marker(content: str, max_lines: int = 20) -> tuple[str | None, str]:
+    """
+    Ищет маркер ~VibeCodeHelper.file:путь~ в первых max_lines строках.
+    Возвращает (очищенный_путь_или_None, код_без_строки_маркера).
+    """
+    lines = content.splitlines()
+    search_limit = min(len(lines), max(1, max_lines))
+
+    for idx in range(search_limit):
+        match = MARKER_REGEX.search(lines[idx])
+        if not match:
+            continue
+
+        candidate = clean_relative_path(match.group(1))
+        if not looks_like_file_path(candidate):
+            continue
+
+        line_without_marker = MARKER_REGEX.sub("", lines[idx]).strip()
+        compact_leftover = re.sub(r"\s+", "", line_without_marker)
+        empty_comment_wrappers = {
+            "", "#", "//", "/**/", "*", "--", ";", "<!---->", '""""""', "''''''"
+        }
+
+        if compact_leftover in empty_comment_wrappers:
+            del lines[idx]
+        else:
+            lines[idx] = line_without_marker
+
+        cleaned_content = "\n".join(lines)
+        if content.endswith("\n") and not cleaned_content.endswith("\n"):
+            cleaned_content += "\n"
+
+        return candidate, cleaned_content
+
+    return None, content
+
+
 def is_clipboard_just_path(clipboard_text: str, rel_path: str) -> bool:
     lines = clipboard_text.strip().splitlines()
     if len(lines) != 1:
@@ -48,8 +86,8 @@ def is_clipboard_just_path(clipboard_text: str, rel_path: str) -> bool:
     normalized_target = rel_path.replace("\\", "/")
 
     return (
-            cleaned_clip == normalized_target
-            or cleaned_clip.startswith(normalized_target)
+        cleaned_clip == normalized_target
+        or cleaned_clip.startswith(normalized_target)
     )
 
 
@@ -62,7 +100,7 @@ def resolve_safe_target(project_root: str, rel_path_str: str) -> Path | None:
 
 
 def write_code_to_file(
-        project_root: str, rel_path_str: str, content: str
+    project_root: str, rel_path_str: str, content: str
 ) -> tuple[bool, str, str, bytes | None]:
     """
     Записывает текст в файл.
@@ -113,7 +151,7 @@ def write_code_to_file(
 
 
 def delete_file_and_cleanup(
-        project_root: str, target_file: Path, rel_path_str: str
+    project_root: str, target_file: Path, rel_path_str: str
 ) -> tuple[bool, str, bytes | None]:
     """
     Удаляет файл и пустые родительские директории.

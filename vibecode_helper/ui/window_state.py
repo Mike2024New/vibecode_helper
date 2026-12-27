@@ -1,0 +1,100 @@
+# ~VibeCodeHelper.file:vibecode_helper/ui/window_state.py~
+import json
+import re
+import customtkinter as ctk
+from loguru import logger
+
+from ..clipboard_files import cleanup_copies_dir
+from ..config import DEFAULT_GLOBAL_EXCLUDES, DEFAULT_PRESETS
+
+
+class WindowStateMixin:
+    """Управление конфигурацией (presets.json), геометрией окна и горячими клавишами."""
+
+    def load_presets_config(self):
+        if self.presets_file.exists():
+            try:
+                data = json.loads(self.presets_file.read_text(encoding="utf-8"))
+                self.presets = data.get("presets", DEFAULT_PRESETS)
+                self.global_excludes = data.get("global_excludes", DEFAULT_GLOBAL_EXCLUDES)
+                self.appearance_mode = data.get("appearance_mode", "dark")
+                self.history_limit = int(data.get("history_limit", 10))
+                self.marker_search_lines = int(data.get("marker_search_lines", 20))
+                self.window_geometry = data.get("window_geometry")
+                ctk.set_appearance_mode(self.appearance_mode)
+                return
+            except Exception:
+                pass
+        self.presets = [dict(p) for p in DEFAULT_PRESETS]
+        self.global_excludes = list(DEFAULT_GLOBAL_EXCLUDES)
+        self.save_presets_config()
+
+    def save_presets_config(self):
+        data = {
+            "presets": self.presets,
+            "global_excludes": self.global_excludes,
+            "appearance_mode": self.appearance_mode,
+            "history_limit": self.history_limit,
+            "marker_search_lines": self.marker_search_lines,
+            "window_geometry": self.window_geometry,
+        }
+        try:
+            self.presets_file.write_text(
+                json.dumps(data, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+        except Exception as e:
+            logger.error(f"Не удалось сохранить presets.json: {e}")
+
+    def apply_saved_geometry(self):
+        """Восстанавливает сохранённые размеры и позицию окна с проверкой границ экрана."""
+        default_geom = "820x460"
+        if not self.window_geometry:
+            self.geometry(default_geom)
+            return
+
+        match = re.match(r"^(\d+)x(\d+)\+(-?\d+)\+(-?\d+)$", self.window_geometry)
+        if not match:
+            self.geometry(default_geom)
+            return
+
+        w, h, x, y = map(int, match.groups())
+        w = max(720, w)
+        h = max(400, h)
+
+        screen_w = self.winfo_screenwidth()
+        screen_h = self.winfo_screenheight()
+        if x < -w + 80 or x > screen_w - 80:
+            x = 100
+        if y < 0 or y > screen_h - 80:
+            y = 100
+
+        self.geometry(f"{w}x{h}+{x}+{y}")
+
+    def on_closing(self):
+        """Сохраняет текущую геометрию окна и удаляет временную папку copies/ перед выходом."""
+        try:
+            cleanup_copies_dir(self.app_dir)
+            if self.state() == "normal":
+                self.window_geometry = self.geometry()
+                self.save_presets_config()
+                logger.info(f"Завершение сессии. Сохранена геометрия окна: {self.window_geometry}")
+        except Exception as e:
+            logger.warning(f"Не удалось сохранить геометрию при закрытии: {e}")
+        finally:
+            self.destroy()
+
+    def bind_universal_hotkeys(self):
+        def keypress(event):
+            if event.state & 4:
+                if event.keycode == 86:
+                    event.widget.event_generate("<<Paste>>")
+                    return "break"
+                elif event.keycode == 67:
+                    event.widget.event_generate("<<Copy>>")
+                    return "break"
+                elif event.keycode == 65:
+                    event.widget.event_generate("<<SelectAll>>")
+                    return "break"
+
+        self.bind_all("<KeyPress>", keypress)
