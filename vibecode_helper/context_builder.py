@@ -1,19 +1,24 @@
 from pathlib import Path
 
+from .specific_files import (
+    FileBlockCache,
+    extract_existing_files_from_text,
+    generate_specific_files_payload,
+    read_file_block_cached,
+)
 from .token_estimator import estimate_tokens_smart
 from .tree_builder import collect_tree_and_files, parse_patterns
 
 __all__ = [
     "FileBlockCache",
     "estimate_tokens_smart",
+    "extract_existing_files_from_text",
     "generate_context_payload",
     "generate_group_context_payload",
+    "generate_specific_files_payload",
 ]
 
 INTERNAL_EXCLUDES = ("copies", ".pytest_cache")
-
-# Кэш прочитанного файла: rel_path -> (блок_текста, кол_во_строк) | None (если бинарный/ошибка)
-FileBlockCache = dict[str, tuple[str, int] | None]
 
 
 def _build_effective_excludes(
@@ -26,31 +31,6 @@ def _build_effective_excludes(
     if extra_ignore_dir and extra_ignore_dir not in result:
         result.append(extra_ignore_dir)
     return result
-
-
-def _read_file_block_cached(
-    file_path: Path, rel_from_root: str, file_cache: FileBlockCache
-) -> tuple[str, int] | None:
-    if rel_from_root in file_cache:
-        return file_cache[rel_from_root]
-
-    try:
-        raw_bytes = file_path.read_bytes()
-        if b"\x00" in raw_bytes[:4096]:
-            file_cache[rel_from_root] = None
-            return None
-        text = raw_bytes.decode("utf-8", errors="replace").replace("\r\n", "\n")
-    except Exception:
-        file_cache[rel_from_root] = None
-        return None
-
-    block = (
-        f"\n\n============= ФАЙЛ: {rel_from_root} =================\n\n"
-        f"{text}"
-    )
-    entry = (block, len(text.splitlines()))
-    file_cache[rel_from_root] = entry
-    return entry
 
 
 def _collect_single_preset_parts(
@@ -82,7 +62,7 @@ def _collect_single_preset_parts(
 
     files_map: dict[str, tuple[str, int]] = {}
     for file_path, rel_from_root in candidate_files:
-        block_entry = _read_file_block_cached(file_path, rel_from_root, file_cache)
+        block_entry = read_file_block_cached(file_path, rel_from_root, file_cache)
         if block_entry is not None:
             files_map[rel_from_root] = block_entry
 

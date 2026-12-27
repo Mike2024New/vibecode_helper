@@ -11,6 +11,7 @@ from .context_actions import (
 from .context_card import create_preset_card
 from .context_widgets import build_context_tab_layout
 from .preset_dialog import PresetEditorDialog
+from .specific_files_dialog import SpecificFilesDialog
 
 
 class ContextTabMixin:
@@ -40,6 +41,11 @@ class ContextTabMixin:
         state_lbl = "включено" if self.include_prompts_in_context else "выключено"
         self.log(f"[КОНТЕКСТ] Подмешивание активных промптов: {state_lbl}.")
         self.refresh_all_presets_stats(debounced=True)
+
+    def open_specific_files_dialog(self):
+        """Открывает модальное окно для парсинга и копирования конкретных файлов."""
+        dlg = SpecificFilesDialog(self)
+        self.wait_window(dlg)
 
     def render_preset_cards(self):
         for widget in self.presets_scroll.winfo_children():

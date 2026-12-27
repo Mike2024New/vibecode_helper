@@ -1,8 +1,10 @@
 from pathlib import Path
 from vibecode_helper.context_builder import (
     estimate_tokens_smart,
+    extract_existing_files_from_text,
     generate_context_payload,
     generate_group_context_payload,
+    generate_specific_files_payload,
 )
 from vibecode_helper.ui.context_actions import (
     build_context_with_optional_prompts,
@@ -247,3 +249,23 @@ def test_build_context_with_optional_prompts(tmp_path: Path):
     assert "Выключенный" not in payload_on
     assert stats_on["prompts_count"] == 1
     assert stats_on["tokens"] > stats_off["tokens"]
+
+
+def test_extract_and_generate_specific_files(tmp_path: Path):
+    setup_sample_project(tmp_path)
+
+    ai_reply = (
+        "Привет! Мне не хватает файлов backend/main.py, `CONTEXT_MAIN.md`, "
+        "несуществующий/file.py и ../outside.py, а ещё взгляни на frontend/index.tsx."
+    )
+    extracted = extract_existing_files_from_text(str(tmp_path), ai_reply)
+    assert extracted == ["backend/main.py", "CONTEXT_MAIN.md", "frontend/index.tsx"]
+
+    ok, payload, stats = generate_specific_files_payload(str(tmp_path), extracted)
+    assert ok is True
+    assert stats["files"] == 3
+    assert "Точечный выбор файлов (3 шт.)" in payload
+    assert "• backend/main.py" in payload
+    assert "============= ФАЙЛ: backend/main.py =================" in payload
+    assert "============= ФАЙЛ: CONTEXT_MAIN.md =================" in payload
+    assert "============= ФАЙЛ: frontend/index.tsx =================" in payload

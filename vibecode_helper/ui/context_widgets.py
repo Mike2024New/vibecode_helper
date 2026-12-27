@@ -18,31 +18,43 @@ def build_context_tab_layout(app):
     app.group_copy_text_btn = ctk.CTkButton(
         header_row,
         text="📋 Текст (0)",
-        width=105,
+        width=98,
         height=30,
         font=("Arial", 12, "bold"),
         fg_color="#1565C0",
         hover_color="#0D47A1",
         command=lambda: app.copy_selected_group(as_file=False),
     )
-    app.group_copy_text_btn.pack(side="left", padx=(12, 4))
+    app.group_copy_text_btn.pack(side="left", padx=(10, 4))
 
     app.group_copy_file_btn = ctk.CTkButton(
         header_row,
         text="📄 Файл (0)",
-        width=105,
+        width=98,
         height=30,
         font=("Arial", 12, "bold"),
         fg_color="#00695C",
         hover_color="#004D40",
         command=lambda: app.copy_selected_group(as_file=True),
     )
-    app.group_copy_file_btn.pack(side="left", padx=(0, 8))
+    app.group_copy_file_btn.pack(side="left", padx=(0, 6))
+
+    app.specific_files_btn = ctk.CTkButton(
+        header_row,
+        text="🎯 Файлы",
+        width=88,
+        height=30,
+        font=("Arial", 12, "bold"),
+        fg_color="#4527A0",
+        hover_color="#311B92",
+        command=app.open_specific_files_dialog,
+    )
+    app.specific_files_btn.pack(side="left", padx=(0, 6))
 
     ctk.CTkButton(
         header_row,
         text="➕ Добавить",
-        width=110,
+        width=105,
         height=30,
         font=("Arial", 12, "bold"),
         fg_color="#2e7d32",
@@ -60,7 +72,7 @@ def build_context_tab_layout(app):
         font=("Arial", 12, "bold"),
         command=app.on_toggle_include_prompts,
     )
-    app.include_prompts_switch.pack(side="right", padx=(0, 10))
+    app.include_prompts_switch.pack(side="right", padx=(0, 8))
 
     app.presets_scroll = ctk.CTkScrollableFrame(
         app.tab_context,

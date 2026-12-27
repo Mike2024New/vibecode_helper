@@ -5,6 +5,7 @@ import pytest
 
 from vibecode_helper.ui import app as app_module
 from vibecode_helper.ui.app import CodePasterApp
+from vibecode_helper.ui.specific_files_dialog import SpecificFilesDialog
 
 T_START = "<VibeCodeHelper." + "start>"
 T_END = "<VibeCodeHelper." + "end>"
@@ -106,7 +107,7 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         application.toggle_batch_mode()
         assert application.is_batch_mode is False
 
-        # 5. Проверяем групповой выбор плашек на вкладке Контекст
+        # 5. Проверяем групповой выбор плашек и окно точечных файлов на вкладке Контекст
         application.tabview.set("📦 Контекст")
         application.update()
         assert len(application.presets) >= 2
@@ -124,6 +125,15 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         assert "ГРУППА ШАБЛОНОВ (2):" in copied_group
         assert "sample.py" in copied_group
         assert "app.log" in copied_group
+
+        # Проверяем парсинг и копирование точечных файлов через SpecificFilesDialog
+        spec_dlg = SpecificFilesDialog(application)
+        spec_dlg.input_box.insert("1.0", "Не хватает файлов sample.py и missing.py")
+        spec_dlg.copy_detected_files(as_file=False)
+        application.update()
+        copied_specific = application.clipboard_get()
+        assert "Точечный выбор файлов (1 шт.)" in copied_specific
+        assert "ФАЙЛ: sample.py" in copied_specific
 
         # 6. Переключаем подмешивание промптов в контекст
         application.include_prompts_var.set(True)
