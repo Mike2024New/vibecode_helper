@@ -4,10 +4,10 @@ from loguru import logger
 from ..clipboard_files import copy_text_as_file_to_clipboard
 from ..config import is_frozen_exe
 from ..context_builder import (
-    estimate_tokens_smart,
     generate_context_payload,
     generate_group_context_payload,
 )
+from ..token_estimator import estimate_tokens_smart, format_number_spaced
 from .prompt_card import format_selected_prompts
 
 
@@ -103,8 +103,8 @@ def compute_presets_stats_async(
                 prompts=prompts_snapshot,
             )
             if ok:
-                tok_fmt = f"{stats['tokens']:,}".replace(",", " ")
-                lines_fmt = f"{stats['lines']:,}".replace(",", " ")
+                tok_fmt = format_number_spaced(stats["tokens"])
+                lines_fmt = format_number_spaced(stats["lines"])
                 text = f"≈ {tok_fmt} ток. | {lines_fmt} стр."
                 color = ("#1565C0", "#64b5f6")
             else:
@@ -126,8 +126,8 @@ def compute_presets_stats_async(
                 prompts=prompts_snapshot,
             )
             if ok_grp:
-                tok_fmt = f"{grp_stats['tokens']:,}".replace(",", " ")
-                lines_fmt = f"{grp_stats['lines']:,}".replace(",", " ")
+                tok_fmt = format_number_spaced(grp_stats["tokens"])
+                lines_fmt = format_number_spaced(grp_stats["lines"])
                 group_summary = (
                     f"Выбрано ({len(selected_presets)}): ≈ {tok_fmt} ток. | {lines_fmt} стр."
                 )

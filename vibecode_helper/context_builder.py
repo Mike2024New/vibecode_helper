@@ -1,21 +1,15 @@
-import re
 from pathlib import Path
 
+from .token_estimator import estimate_tokens_smart
 from .tree_builder import build_ascii_tree, matches_any_pattern, parse_patterns
 
+__all__ = [
+    "estimate_tokens_smart",
+    "generate_context_payload",
+    "generate_group_context_payload",
+]
+
 INTERNAL_EXCLUDES = ("copies", ".pytest_cache")
-
-
-def estimate_tokens_smart(text: str) -> tuple[int, int, int]:
-    """Оценивает количество токенов с учётом разного веса кириллицы и латиницы/кода."""
-    if not text:
-        return 0, 0, 0
-
-    cyrillic_chars = len(re.findall(r"[а-яА-ЯёЁ]", text))
-    other_chars = len(text) - cyrillic_chars
-
-    tokens = int(round((cyrillic_chars / 2.1) + (other_chars / 3.8)))
-    return max(1, tokens), cyrillic_chars, other_chars
 
 
 def _build_effective_excludes(

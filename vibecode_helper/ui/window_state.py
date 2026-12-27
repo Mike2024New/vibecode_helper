@@ -4,7 +4,13 @@ import customtkinter as ctk
 from loguru import logger
 
 from ..clipboard_files import cleanup_copies_dir
-from ..config import DEFAULT_GLOBAL_EXCLUDES, DEFAULT_PRESETS, DEFAULT_PROMPTS
+from ..config import (
+    DEFAULT_CORRUPT_MARKERS,
+    DEFAULT_GLOBAL_EXCLUDES,
+    DEFAULT_PRESETS,
+    DEFAULT_PROMPTS,
+    FALLBACK_VERSION,
+)
 
 
 class WindowStateMixin:
@@ -35,6 +41,9 @@ class WindowStateMixin:
                 data = json.loads(self.presets_file.read_text(encoding="utf-8"))
                 self.presets = data.get("presets", DEFAULT_PRESETS)
                 self.global_excludes = data.get("global_excludes", DEFAULT_GLOBAL_EXCLUDES)
+                self.corrupt_markers = list(
+                    data.get("corrupt_markers", DEFAULT_CORRUPT_MARKERS)
+                )
                 self.prompts = self._ensure_system_prompts(data.get("prompts", []))
                 self.include_prompts_in_context = bool(
                     data.get("include_prompts_in_context", False)
@@ -52,15 +61,19 @@ class WindowStateMixin:
                 pass
         self.presets = [dict(p) for p in DEFAULT_PRESETS]
         self.global_excludes = list(DEFAULT_GLOBAL_EXCLUDES)
+        self.corrupt_markers = list(DEFAULT_CORRUPT_MARKERS)
         self.prompts = [dict(p) for p in DEFAULT_PROMPTS]
         self.include_prompts_in_context = False
         self.save_presets_config()
 
     def save_presets_config(self):
         data = {
-            "app_version": getattr(self, "app_version", "1.3.0"),
+            "app_version": getattr(self, "app_version", FALLBACK_VERSION),
             "presets": self.presets,
             "global_excludes": self.global_excludes,
+            "corrupt_markers": getattr(
+                self, "corrupt_markers", list(DEFAULT_CORRUPT_MARKERS)
+            ),
             "prompts": self.prompts,
             "include_prompts_in_context": getattr(
                 self, "include_prompts_in_context", False
@@ -107,6 +120,10 @@ class WindowStateMixin:
 
     def on_closing(self):
         """Сохраняет полную геометрию окна и удаляет временную папку copies/ перед выходом."""
+        self._is_closing = True
+        if hasattr(self, "_stats_generation"):
+            self._stats_generation += 1
+
         try:
             cleanup_copies_dir(self.app_dir)
             if getattr(self, "is_compact_mode", False):

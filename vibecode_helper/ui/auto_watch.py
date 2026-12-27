@@ -1,5 +1,6 @@
 import math
 from .main_actions import compute_clipboard_hash, execute_paste_code
+from .ui_theme import apply_toggle_button_style
 
 
 def _interpolate_hex_color(hex_a: str, hex_b: str, t: float) -> str:
@@ -27,11 +28,6 @@ class AutoWatchMixin:
             except Exception:
                 self._last_clipboard_hash = None
 
-            btn_kwargs = {
-                "fg_color": "#e65100",
-                "hover_color": "#bf360c",
-                "text_color": "white",
-            }
             self.log("[INFO] Авто-ловушка буфера включена (ожидание кода с маркером).")
             self._schedule_auto_watch_poll()
         else:
@@ -39,17 +35,11 @@ class AutoWatchMixin:
                 self.after_cancel(self._auto_watch_after_id)
                 self._auto_watch_after_id = None
 
-            btn_kwargs = {
-                "fg_color": ("gray78", "#3a3a3a"),
-                "hover_color": ("gray68", "#4a4a4a"),
-                "text_color": ("gray10", "white"),
-            }
             self.log("[INFO] Авто-ловушка буфера выключена.")
 
-        if hasattr(self, "auto_watch_btn"):
-            self.auto_watch_btn.configure(**btn_kwargs)
-        if hasattr(self, "mini_auto_watch_btn"):
-            self.mini_auto_watch_btn.configure(**btn_kwargs)
+        apply_toggle_button_style(
+            self, ("auto_watch_btn", "mini_auto_watch_btn"), self.is_auto_watch, "auto_watch"
+        )
 
     def _schedule_auto_watch_poll(self):
         if not self.is_auto_watch:

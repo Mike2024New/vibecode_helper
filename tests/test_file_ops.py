@@ -4,6 +4,7 @@ from vibecode_helper.file_ops import (
     delete_file_and_cleanup,
     extract_all_tagged_blocks,
     extract_path_from_code_marker,
+    extract_tagged_blocks_checked,
     is_clipboard_just_path,
     looks_like_file_path,
     resolve_safe_target,
@@ -84,6 +85,30 @@ def test_extract_all_tagged_blocks_multi_file():
     assert len(blocks) == 2
     assert blocks[0] == ("backend/app.py", "print('backend')\n")
     assert blocks[1] == ("frontend/main.ts", "console.log('frontend');\n")
+
+
+def test_extract_tagged_blocks_checked_filters_corrupted():
+    mixed_response = (
+        f"# {T_START}\n"
+        f"# {_t_file('good_module.py')}\n"
+        "def ok():\n"
+        "    return True\n"
+        f"# {T_END}\n"
+        f"# {T_START}\n"
+        f"# {_t_file('broken_module.py')}\n"
+        "def broken():\n"
+        "Используйте код с осторожностью.\n"
+        "return False\n"
+        f"# {T_END}\n"
+    )
+    valid, skipped = extract_tagged_blocks_checked(
+        mixed_response,
+        file_search_window=20,
+        corrupt_markers=["Используйте код с осторожностью."],
+    )
+    assert len(valid) == 1
+    assert valid[0][0] == "good_module.py"
+    assert skipped == ["broken_module.py"]
 
 
 def test_extract_tagged_block_js_comments_and_missing_end():

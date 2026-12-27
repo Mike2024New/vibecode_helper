@@ -2,7 +2,11 @@ from pathlib import Path
 from tkinter import filedialog, messagebox
 import customtkinter as ctk
 
-from ..context_builder import estimate_tokens_smart
+from ..token_estimator import (
+    estimate_tokens_smart,
+    format_bytes_human,
+    format_number_spaced,
+)
 from .tokens_widgets import build_limits_panel, build_metrics_panel
 
 
@@ -74,13 +78,6 @@ class TokensTabMixin:
 
         self.limit_bars, self.lang_ratio_label = build_limits_panel(body_split)
 
-    def format_bytes_human(self, num_bytes: int) -> str:
-        if num_bytes < 1024:
-            return f"{num_bytes} Б"
-        if num_bytes < 1024 * 1024:
-            return f"{num_bytes / 1024:.1f} КБ"
-        return f"{num_bytes / (1024 * 1024):.2f} МБ"
-
     def load_text_to_token_analyzer(self, text: str, source_name: str | None = None):
         """Программно загружает текст в анализатор и пересчитывает метрики."""
         self.token_textbox.delete("1.0", "end")
@@ -143,11 +140,11 @@ class TokensTabMixin:
         words_total = len(raw_text.split()) if raw_text else 0
         bytes_total = len(raw_text.encode("utf-8", errors="replace"))
 
-        self.metric_labels["tokens"].configure(text=f"{tokens:,}".replace(",", " "))
-        self.metric_labels["chars"].configure(text=f"{chars_total:,}".replace(",", " "))
-        self.metric_labels["lines"].configure(text=f"{lines_total:,}".replace(",", " "))
-        self.metric_labels["words"].configure(text=f"{words_total:,}".replace(",", " "))
-        self.metric_labels["size"].configure(text=self.format_bytes_human(bytes_total))
+        self.metric_labels["tokens"].configure(text=format_number_spaced(tokens))
+        self.metric_labels["chars"].configure(text=format_number_spaced(chars_total))
+        self.metric_labels["lines"].configure(text=format_number_spaced(lines_total))
+        self.metric_labels["words"].configure(text=format_number_spaced(words_total))
+        self.metric_labels["size"].configure(text=format_bytes_human(bytes_total))
 
         if chars_total > 0:
             cyr_pct = int(round((cyr_count / chars_total) * 100))

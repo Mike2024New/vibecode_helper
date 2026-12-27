@@ -3,6 +3,8 @@ from pathlib import Path
 from tkinter import filedialog
 from loguru import logger
 
+from .ui_theme import apply_toggle_button_style
+
 
 class WindowModesMixin:
     """Управление режимами окна (пакетный, компактный, поверх всех окон), шрифтами и корнем."""
@@ -12,30 +14,19 @@ class WindowModesMixin:
         self.is_batch_mode = not self.is_batch_mode
 
         if self.is_batch_mode:
-            btn_kwargs = {
-                "fg_color": "#6a1b9a",
-                "hover_color": "#4a148c",
-                "text_color": "white",
-            }
             self.path_entry.configure(
                 placeholder_text="Пакетный режим 📦 — вставка сразу всех блоков из буфера..."
             )
             self.log("[INFO] Включён пакетный режим (мульти-вставка всех тегов из буфера).")
         else:
-            btn_kwargs = {
-                "fg_color": ("gray78", "#3a3a3a"),
-                "hover_color": ("gray68", "#4a4a4a"),
-                "text_color": ("gray10", "white"),
-            }
             self.path_entry.configure(
                 placeholder_text="Кликни сюда — путь подставится сам..."
             )
             self.log("[INFO] Пакетный режим выключен (обычная вставка одного файла).")
 
-        if hasattr(self, "batch_mode_btn"):
-            self.batch_mode_btn.configure(**btn_kwargs)
-        if hasattr(self, "mini_batch_btn"):
-            self.mini_batch_btn.configure(**btn_kwargs)
+        apply_toggle_button_style(
+            self, ("batch_mode_btn", "mini_batch_btn"), self.is_batch_mode, "batch"
+        )
 
     def toggle_compact_mode(self):
         """Переключает окно между полным видом и компактной плашкой «Вставить»."""
@@ -70,23 +61,13 @@ class WindowModesMixin:
         self.attributes("-topmost", self.is_pinned)
 
         if self.is_pinned:
-            btn_kwargs = {
-                "fg_color": "#2e7d32",
-                "hover_color": "#1b5e20",
-                "text_color": "white",
-            }
             self.log("[INFO] Окно закреплено поверх всех окон.")
         else:
-            btn_kwargs = {
-                "fg_color": ("gray78", "#3a3a3a"),
-                "hover_color": ("gray68", "#4a4a4a"),
-                "text_color": ("gray10", "white"),
-            }
             self.log("[INFO] Закрепление окна снято.")
 
-        self.pin_btn.configure(**btn_kwargs)
-        if hasattr(self, "mini_pin_btn"):
-            self.mini_pin_btn.configure(**btn_kwargs)
+        apply_toggle_button_style(
+            self, ("pin_btn", "mini_pin_btn"), self.is_pinned, "pin"
+        )
 
     def change_font_family(self, new_family: str):
         self.font_family = new_family

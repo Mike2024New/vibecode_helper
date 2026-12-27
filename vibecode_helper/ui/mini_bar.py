@@ -1,4 +1,5 @@
 import customtkinter as ctk
+from .ui_theme import NEUTRAL_ICON_BTN_STYLE
 
 
 def build_mini_mode_frame(app) -> ctk.CTkFrame:
@@ -20,57 +21,25 @@ def build_mini_mode_frame(app) -> ctk.CTkFrame:
     )
     app.mini_status_label.grid(row=0, column=0, padx=(0, 6), sticky="ew")
 
-    app.mini_batch_btn = ctk.CTkButton(
-        top_row,
-        text="📦",
-        width=30,
-        height=28,
-        font=("Arial", 13),
-        fg_color=("gray78", "#3a3a3a"),
-        hover_color=("gray68", "#4a4a4a"),
-        text_color=("gray10", "white"),
-        command=app.toggle_batch_mode,
-    )
-    app.mini_batch_btn.grid(row=0, column=1, padx=(0, 4))
-
-    app.mini_auto_watch_btn = ctk.CTkButton(
-        top_row,
-        text="⚡",
-        width=30,
-        height=28,
-        font=("Arial", 13),
-        fg_color=("gray78", "#3a3a3a"),
-        hover_color=("gray68", "#4a4a4a"),
-        text_color=("gray10", "white"),
-        command=app.toggle_auto_watch,
-    )
-    app.mini_auto_watch_btn.grid(row=0, column=2, padx=(0, 4))
-
-    app.mini_expand_btn = ctk.CTkButton(
-        top_row,
-        text="🗖",
-        width=30,
-        height=28,
-        font=("Arial", 13),
-        fg_color=("gray78", "#3a3a3a"),
-        hover_color=("gray68", "#4a4a4a"),
-        text_color=("gray10", "white"),
-        command=app.toggle_compact_mode,
-    )
-    app.mini_expand_btn.grid(row=0, column=3, padx=(0, 4))
-
-    app.mini_pin_btn = ctk.CTkButton(
-        top_row,
-        text="📌",
-        width=30,
-        height=28,
-        font=("Arial", 13),
-        fg_color=("gray78", "#3a3a3a"),
-        hover_color=("gray68", "#4a4a4a"),
-        text_color=("gray10", "white"),
-        command=app.toggle_pin,
-    )
-    app.mini_pin_btn.grid(row=0, column=4)
+    mini_buttons = [
+        ("mini_batch_btn", "📦", app.toggle_batch_mode),
+        ("mini_auto_watch_btn", "⚡", app.toggle_auto_watch),
+        ("mini_expand_btn", "🗖", app.toggle_compact_mode),
+        ("mini_pin_btn", "📌", app.toggle_pin),
+    ]
+    for col_idx, (attr_name, icon_text, callback) in enumerate(mini_buttons, start=1):
+        pad_right = 0 if col_idx == len(mini_buttons) else 4
+        btn = ctk.CTkButton(
+            top_row,
+            text=icon_text,
+            width=30,
+            height=28,
+            font=("Arial", 13),
+            command=callback,
+            **NEUTRAL_ICON_BTN_STYLE,
+        )
+        btn.grid(row=0, column=col_idx, padx=(0, pad_right))
+        setattr(app, attr_name, btn)
 
     app.mini_paste_btn = ctk.CTkButton(
         frame,

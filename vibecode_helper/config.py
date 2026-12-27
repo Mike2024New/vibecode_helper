@@ -2,7 +2,12 @@ import sys
 import tomllib
 from pathlib import Path
 
-FALLBACK_VERSION = "1.3.0"
+FALLBACK_VERSION = "1.4.0"
+
+DEFAULT_CORRUPT_MARKERS = [
+    "Используйте код с осторожностью.",
+    "Use code with caution.",
+]
 
 DEFAULT_GLOBAL_EXCLUDES = [
     ".git",
@@ -69,6 +74,7 @@ DEFAULT_PROMPTS = [
             "1) В самом начале файла: <VibeCodeHelper.start>\n"
             "2) Следующей строкой относительный путь: <VibeCodeHelper.file:путь/к/файлу>\n"
             "3) В самом конце файла: <VibeCodeHelper.end>\n"
+            "Важно: в одном ответе отдавай не более 5 файлов за раз, чтобы не обрывалась разметка чата.\n"
             "Пример для Python:\n"
             "# <VibeCodeHelper.start>\n"
             "# <VibeCodeHelper.file:backend/main.py>\n"
@@ -112,3 +118,4 @@ def get_app_version() -> str:
             except Exception:
                 pass
     return FALLBACK_VERSION
+

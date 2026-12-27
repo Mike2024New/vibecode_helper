@@ -2,17 +2,20 @@ import hashlib
 from tkinter import messagebox
 from loguru import logger
 
+from ..config import DEFAULT_CORRUPT_MARKERS
 from ..file_ops import (
     clean_relative_path,
+    contains_corrupt_marker,
     delete_file_and_cleanup,
-    extract_all_tagged_blocks,
     extract_path_from_code_marker,
+    extract_tagged_blocks_checked,
     is_clipboard_just_path,
     looks_like_file_path,
     resolve_safe_target,
     write_code_to_file,
 )
 from ..history import BatchItemSnapshot
+from .corrupt_dialog import SkippedCorruptFilesDialog
 
 
 def compute_clipboard_hash(text: str) -> str:
@@ -41,12 +44,25 @@ def fill_path_from_clipboard(app):
         app.show_entry_hint("⚠ Нет пути в буфере")
 
 
-def _execute_batch_paste(app, normalized_clip: str, silent_if_no_marker: bool) -> bool:
-    """Разбирает и записывает все завершённые блоки из буфера обмена."""
-    limit = getattr(app, "marker_search_lines", 20)
-    blocks = extract_all_tagged_blocks(normalized_clip, file_search_window=limit)
+def _show_skipped_corrupt_dialog(app, skipped_paths: list[str], saved_count: int):
+    if not skipped_paths:
+        return
+    dlg = SkippedCorruptFilesDialog(app, skipped_paths=skipped_paths, saved_count=saved_count)
+    app.wait_window(dlg)
 
-    if not blocks:
+
+def _execute_batch_paste(app, normalized_clip: str, silent_if_no_marker: bool) -> bool:
+    """Разбирает и записывает все неповреждённые завершённые блоки из буфера обмена."""
+    limit = getattr(app, "marker_search_lines", 20)
+    corrupt_markers = getattr(app, "corrupt_markers", DEFAULT_CORRUPT_MARKERS)
+
+    blocks, skipped_paths = extract_tagged_blocks_checked(
+        normalized_clip,
+        file_search_window=limit,
+        corrupt_markers=corrupt_markers,
+    )
+
+    if not blocks and not skipped_paths:
         if not silent_if_no_marker:
             app.show_entry_hint("⚠ В буфере нет тегов старта/конца файла")
             app.log(
@@ -75,29 +91,40 @@ def _execute_batch_paste(app, normalized_clip: str, silent_if_no_marker: bool) -
         else:
             errors.append(f"  • {msg} ({rel_path_str}) [чтение мульти 📦]")
 
-    if not batch_snapshots:
-        app.log("[ОШИБКА] Не удалось записать ни один файл из пакета:\n" + "\n".join(errors))
-        return False
+    for bad_path in skipped_paths:
+        errors.append(f"  • [ПРОПУЩЕН ⚠] {bad_path} (обнаружен разрыв разметки чата)")
+        logger.warning(f"Пропущен повреждённый блок при пакетной вставке: {bad_path}")
 
     app._last_clipboard_hash = compute_clipboard_hash(normalized_clip)
     app.path_entry.delete(0, "end")
     app.entry_hint_label.configure(text="")
 
     auto_suffix = " [авто-ловушка ⚡]" if silent_if_no_marker else ""
-    header = f"[МУЛЬТИ-ВСТАВКА 📦] Записано файлов: {len(batch_snapshots)}{auto_suffix}"
-    full_log_msg = "\n".join([header] + log_lines + errors)
+    if batch_snapshots:
+        header = f"[МУЛЬТИ-ВСТАВКА 📦] Записано файлов: {len(batch_snapshots)}{auto_suffix}"
+        if skipped_paths:
+            header += f" | Пропущено битых: {len(skipped_paths)}"
+        full_log_msg = "\n".join([header] + log_lines + errors)
 
-    app.history.record_batch(
-        project_root=app.project_root,
-        items=batch_snapshots,
-        summary=header,
-    )
-    app.render_history_list()
-    if hasattr(app, "pulse_paste_buttons"):
-        app.pulse_paste_buttons()
+        app.history.record_batch(
+            project_root=app.project_root,
+            items=batch_snapshots,
+            summary=header,
+        )
+        app.render_history_list()
+        if hasattr(app, "pulse_paste_buttons"):
+            app.pulse_paste_buttons()
+        app.log(full_log_msg)
+    else:
+        app.log(
+            "[ПРЕДУПРЕЖДЕНИЕ] Ни один файл не записан — во всех блоках обнаружен разрыв разметки:\n"
+            + "\n".join(errors)
+        )
 
-    app.log(full_log_msg)
-    return True
+    if skipped_paths:
+        _show_skipped_corrupt_dialog(app, skipped_paths, saved_count=len(batch_snapshots))
+
+    return bool(batch_snapshots)
 
 
 def execute_paste_code(app, silent_if_no_marker: bool = False) -> bool:
@@ -143,6 +170,15 @@ def execute_paste_code(app, silent_if_no_marker: bool = False) -> bool:
         from_marker = True
     else:
         code_to_write = normalized_clip
+
+    corrupt_markers = getattr(app, "corrupt_markers", DEFAULT_CORRUPT_MARKERS)
+    if contains_corrupt_marker(code_to_write, corrupt_markers):
+        app._last_clipboard_hash = compute_clipboard_hash(normalized_clip)
+        app.log(
+            f"[ПРЕДУПРЕЖДЕНИЕ] Файл {rel_path_str} пропущен — обнаружен разрыв разметки чата!"
+        )
+        _show_skipped_corrupt_dialog(app, [rel_path_str], saved_count=0)
+        return False
 
     if is_clipboard_just_path(code_to_write, rel_path_str):
         if not silent_if_no_marker:

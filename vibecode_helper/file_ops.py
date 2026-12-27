@@ -3,16 +3,20 @@ from loguru import logger
 
 from .marker_parser import (
     clean_relative_path,
+    contains_corrupt_marker,
     extract_all_tagged_blocks,
     extract_path_from_code_marker,
+    extract_tagged_blocks_checked,
     looks_like_file_path,
 )
 
 __all__ = [
     "clean_relative_path",
+    "contains_corrupt_marker",
     "looks_like_file_path",
     "extract_path_from_code_marker",
     "extract_all_tagged_blocks",
+    "extract_tagged_blocks_checked",
     "is_clipboard_just_path",
     "resolve_safe_target",
     "write_code_to_file",

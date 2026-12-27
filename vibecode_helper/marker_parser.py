@@ -101,13 +101,30 @@ def _parse_single_tagged_range(
     return detected_path, cleaned_content
 
 
-def extract_all_tagged_blocks(content: str, file_search_window: int = 20) -> list[tuple[str, str]]:
+def contains_corrupt_marker(code: str, corrupt_markers: list[str] | None) -> bool:
+    """Проверяет, содержит ли блок кода стоп-фразу разрыва разметки чата."""
+    if not corrupt_markers:
+        return False
+    lowered_code = code.lower()
+    for marker in corrupt_markers:
+        cleaned = marker.strip().lower()
+        if cleaned and cleaned in lowered_code:
+            return True
+    return False
+
+
+def extract_tagged_blocks_checked(
+    content: str,
+    file_search_window: int = 20,
+    corrupt_markers: list[str] | None = None,
+) -> tuple[list[tuple[str, str]], list[str]]:
     """
-    Находит в тексте все завершённые блоки start -> file -> end.
-    Возвращает список кортежей (rel_path, cleaned_code).
+    Находит в тексте все завершённые блоки start -> file -> end и проверяет их на разрыв разметки.
+    Возвращает: (валидные_блоки [(rel_path, code)], список_пропущенных_путей).
     """
     lines = content.splitlines()
-    blocks: list[tuple[str, str]] = []
+    valid_blocks: list[tuple[str, str]] = []
+    skipped_paths: list[str] = []
     cursor = 0
     total = len(lines)
 
@@ -128,11 +145,28 @@ def extract_all_tagged_blocks(content: str, file_search_window: int = 20) -> lis
 
         parsed = _parse_single_tagged_range(lines, start_idx, end_idx, file_search_window)
         if parsed is not None:
-            blocks.append(parsed)
+            rel_path, cleaned_code = parsed
+            if contains_corrupt_marker(cleaned_code, corrupt_markers):
+                skipped_paths.append(rel_path)
+            else:
+                valid_blocks.append((rel_path, cleaned_code))
 
         cursor = end_idx + 1
 
-    return blocks
+    return valid_blocks, skipped_paths
+
+
+def extract_all_tagged_blocks(content: str, file_search_window: int = 20) -> list[tuple[str, str]]:
+    """
+    Находит в тексте все завершённые блоки start -> file -> end.
+    Возвращает список кортежей (rel_path, cleaned_code).
+    """
+    valid_blocks, _ = extract_tagged_blocks_checked(
+        content=content,
+        file_search_window=file_search_window,
+        corrupt_markers=None,
+    )
+    return valid_blocks
 
 
 def extract_path_from_code_marker(content: str, max_lines: int = 20) -> tuple[str | None, str]:
