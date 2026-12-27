@@ -8,7 +8,6 @@ from .main_actions import (
     fill_path_from_clipboard,
 )
 
-
 class MainTabMixin:
     """Логика и интерфейс вкладки «Главная»."""
 
@@ -16,7 +15,7 @@ class MainTabMixin:
         self.tab_main.grid_columnconfigure(0, weight=1)
         self.tab_main.grid_rowconfigure(2, weight=1)
 
-        # --- Верхняя строка: Корень + Миникнопка копирования + Поверх ---
+        # --- Верхняя строка: Корень + Миникнопка копирования + Компактный режим + Поверх ---
         top_frame = ctk.CTkFrame(self.tab_main, fg_color="transparent")
         top_frame.grid(row=0, column=0, padx=8, pady=(4, 4), sticky="ew")
 
@@ -43,10 +42,10 @@ class MainTabMixin:
 
         self.pin_btn = ctk.CTkButton(
             top_frame,
-            text="📌 Поверх",
-            width=110,
+            text="📌",
+            width=34,
             height=30,
-            font=("Arial", 13),
+            font=("Arial", 14),
             fg_color=("gray78", "#3a3a3a"),
             hover_color=("gray68", "#4a4a4a"),
             text_color=("gray10", "white"),
@@ -54,13 +53,26 @@ class MainTabMixin:
         )
         self.pin_btn.pack(side="right")
 
+        self.compact_btn = ctk.CTkButton(
+            top_frame,
+            text="🗕",
+            width=34,
+            height=30,
+            font=("Arial", 14),
+            fg_color=("gray78", "#3a3a3a"),
+            hover_color=("gray68", "#4a4a4a"),
+            text_color=("gray10", "white"),
+            command=self.toggle_compact_mode,
+        )
+        self.compact_btn.pack(side="right", padx=(0, 6))
+
         self.entry_hint_label = ctk.CTkLabel(
             top_frame,
             text="",
             text_color=("#d84315", "#ffb74d"),
             font=("Consolas", 12, "bold"),
         )
-        self.entry_hint_label.pack(side="right", padx=12)
+        self.entry_hint_label.pack(side="right", padx=10)
 
         # --- Средняя строка: Поле пути + Вставить + Удалить ---
         mid_frame = ctk.CTkFrame(self.tab_main, fg_color="transparent")

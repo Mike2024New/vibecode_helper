@@ -1,12 +1,19 @@
+import re
 import uuid
 from pathlib import Path
 from tkinter import filedialog
 import customtkinter as ctk
 from loguru import logger
 
-from ..config import get_app_executable_path, get_resource_path, is_frozen_exe
+from ..config import (
+    get_app_executable_path,
+    get_app_version,
+    get_resource_path,
+    is_frozen_exe,
+)
 from ..history import HistoryManager
 from ..logger_setup import ensure_gitignore, setup_logger
+from .mini_bar import build_mini_mode_frame
 from .tab_context import ContextTabMixin
 from .tab_main import MainTabMixin
 from .tab_prompts import PromptsTabMixin
@@ -33,6 +40,7 @@ class CodePasterApp(
         self.app_path = get_app_executable_path()
         self.app_dir = self.app_path.parent
         self.presets_file = self.app_dir / "presets.json"
+        self.app_version = get_app_version()
 
         if is_frozen_exe():
             default_root = self.app_dir.parent
@@ -43,6 +51,8 @@ class CodePasterApp(
 
         self.project_root = str(default_root)
         self.is_pinned = False
+        self.is_compact_mode = False
+        self._full_geometry_backup: str | None = None
         self.session_id = uuid.uuid4().hex[:8]
 
         self.font_family = "Consolas"
@@ -62,7 +72,7 @@ class CodePasterApp(
         self.history = HistoryManager(max_items=self.history_limit)
         setup_logger(self.app_dir, self.session_id)
 
-        self.title(f"VibeCode Helper [{self.session_id}]")
+        self.title(f"VibeCode Helper v{self.app_version}")
         self.minsize(720, 400)
         self.apply_saved_geometry()
         self.apply_window_icon()
@@ -72,8 +82,10 @@ class CodePasterApp(
         self.protocol("WM_DELETE_WINDOW", self.on_closing)
 
         mode_str = "EXE (боевой режим)" if is_frozen_exe() else "DEV (.py)"
-        logger.info(f"Запуск утилиты [{mode_str}]. Корень: {self.project_root}")
-        self.log(f"[СТАРТ] Сессия: {self.session_id} | Режим: {mode_str}")
+        logger.info(
+            f"Запуск утилиты v{self.app_version} [{mode_str}]. Корень: {self.project_root}"
+        )
+        self.log(f"[СТАРТ] v{self.app_version} | Сессия: {self.session_id} | {mode_str}")
         self.log(f"[КОРЕНЬ] {self.project_root}")
 
         self.sync_gitignore()
@@ -116,6 +128,36 @@ class CodePasterApp(
         self.build_tokens_tab()
         self.build_settings_tab()
 
+        self.mini_frame = build_mini_mode_frame(self)
+
+    def toggle_compact_mode(self):
+        """Переключает окно между полным видом и компактной плашкой «Вставить»."""
+        if not self.is_compact_mode:
+            self._full_geometry_backup = self.geometry()
+            self.is_compact_mode = True
+            self.tabview.grid_remove()
+            self.mini_frame.grid(row=0, column=0, padx=8, pady=8, sticky="nsew")
+            self.minsize(280, 102)
+
+            match = re.match(r"^\d+x\d+\+(-?\d+)\+(-?\d+)$", self._full_geometry_backup or "")
+            if match:
+                x, y = match.groups()
+                self.geometry(f"340x110+{x}+{y}")
+            else:
+                self.geometry("340x110")
+            self.log("[INFO] Включён компактный мини-режим.")
+        else:
+            self.is_compact_mode = False
+            self.mini_frame.grid_remove()
+            self.tabview.grid(row=0, column=0, padx=12, pady=(6, 12), sticky="nsew")
+            self.minsize(720, 400)
+
+            if self._full_geometry_backup:
+                self.geometry(self._full_geometry_backup)
+            else:
+                self.geometry("820x460")
+            self.log("[INFO] Возврат в полный режим.")
+
     def on_tab_changed(self):
         current_tab = self.tabview.get()
         if current_tab != "📊 Токены":
@@ -141,22 +183,25 @@ class CodePasterApp(
     def toggle_pin(self):
         self.is_pinned = not self.is_pinned
         self.attributes("-topmost", self.is_pinned)
+
         if self.is_pinned:
-            self.pin_btn.configure(
-                text="📌 Закреплено",
-                fg_color="#2e7d32",
-                hover_color="#1b5e20",
-                text_color="white",
-            )
+            btn_kwargs = {
+                "fg_color": "#2e7d32",
+                "hover_color": "#1b5e20",
+                "text_color": "white",
+            }
             self.log("[INFO] Окно закреплено поверх всех окон.")
         else:
-            self.pin_btn.configure(
-                text="📌 Поверх",
-                fg_color=("gray78", "#3a3a3a"),
-                hover_color=("gray68", "#4a4a4a"),
-                text_color=("gray10", "white"),
-            )
+            btn_kwargs = {
+                "fg_color": ("gray78", "#3a3a3a"),
+                "hover_color": ("gray68", "#4a4a4a"),
+                "text_color": ("gray10", "white"),
+            }
             self.log("[INFO] Закрепление окна снято.")
+
+        self.pin_btn.configure(**btn_kwargs)
+        if hasattr(self, "mini_pin_btn"):
+            self.mini_pin_btn.configure(**btn_kwargs)
 
     def get_root_display_text(self) -> str:
         if len(self.project_root) > 45:
@@ -188,3 +233,12 @@ class CodePasterApp(
         self.log_box.insert("end", message + "\n")
         self.log_box.see("end")
         self.log_box.configure(state="disabled")
+
+        if hasattr(self, "mini_status_label"):
+            short_msg = message if len(message) <= 34 else message[:31] + "..."
+            color = (
+                ("#c62828", "#ef5350")
+                if ("[ОШИБКА]" in message or "[ПРЕДУПРЕЖДЕНИЕ]" in message)
+                else ("#2e7d32", "#81c784")
+            )
+            self.mini_status_label.configure(text=short_msg, text_color=color)

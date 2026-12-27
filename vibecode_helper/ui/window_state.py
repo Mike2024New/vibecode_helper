@@ -47,6 +47,7 @@ class WindowStateMixin:
 
     def save_presets_config(self):
         data = {
+            "app_version": getattr(self, "app_version", "1.3.0"),
             "presets": self.presets,
             "global_excludes": self.global_excludes,
             "prompts": self.prompts,
@@ -92,13 +93,17 @@ class WindowStateMixin:
         self.geometry(f"{w}x{h}+{x}+{y}")
 
     def on_closing(self):
-        """Сохраняет текущую геометрию окна и удаляет временную папку copies/ перед выходом."""
+        """Сохраняет полную геометрию окна и удаляет временную папку copies/ перед выходом."""
         try:
             cleanup_copies_dir(self.app_dir)
-            if self.state() == "normal":
+            if getattr(self, "is_compact_mode", False):
+                if getattr(self, "_full_geometry_backup", None):
+                    self.window_geometry = self._full_geometry_backup
+                self.save_presets_config()
+            elif self.state() == "normal":
                 self.window_geometry = self.geometry()
                 self.save_presets_config()
-                logger.info(f"Завершение сессии. Сохранена геометрия окна: {self.window_geometry}")
+            logger.info(f"Завершение сессии. Сохранена геометрия окна: {self.window_geometry}")
         except Exception as e:
             logger.warning(f"Не удалось сохранить геометрию при закрытии: {e}")
         finally:

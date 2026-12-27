@@ -1,12 +1,39 @@
+import json
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from PIL import Image, ImageDraw
 
 APP_NAME = "VibeCodeHelper"
 ENTRY_SCRIPT = "main.py"
 ICON_NAME = "app.ico"
+
+
+def read_project_version(project_dir: Path) -> str:
+    toml_path = project_dir / "pyproject.toml"
+    if not toml_path.exists():
+        return "1.3.0"
+    data = tomllib.loads(toml_path.read_text(encoding="utf-8"))
+    return str(data.get("project", {}).get("version", "1.3.0")).strip()
+
+
+def sync_version_in_presets(project_dir: Path, version: str):
+    presets_path = project_dir / "presets.json"
+    if not presets_path.exists():
+        return
+    try:
+        data = json.loads(presets_path.read_text(encoding="utf-8"))
+        if data.get("app_version") != version:
+            data["app_version"] = version
+            presets_path.write_text(
+                json.dumps(data, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            print(f" -> Обновлена версия в presets.json: v{version}")
+    except Exception as e:
+        print(f" -> [WARN] Не удалось обновить версию в presets.json: {e}")
 
 
 def generate_default_icon(icon_path: Path):
@@ -54,8 +81,13 @@ def build():
     build_dir = project_dir / "build"
     spec_file = project_dir / f"{APP_NAME}.spec"
     icon_path = project_dir / ICON_NAME
+    toml_path = project_dir / "pyproject.toml"
 
     release_package_dir = project_dir / "release" / APP_NAME
+    version = read_project_version(project_dir)
+
+    print(f"[0/6] Синхронизация версии приложения (v{version})...")
+    sync_version_in_presets(project_dir, version)
 
     print("[1/6] Запуск автотестов (pytest)...")
     run_tests(project_dir)
@@ -74,7 +106,7 @@ def build():
     if spec_file.exists():
         spec_file.unlink()
 
-    print(f"[4/6] Запуск PyInstaller для {ENTRY_SCRIPT}...")
+    print(f"[4/6] Запуск PyInstaller для {ENTRY_SCRIPT} (v{version})...")
     cmd = [
         sys.executable,
         "-m",
@@ -87,6 +119,8 @@ def build():
         str(icon_path),
         "--add-data",
         f"{icon_path};.",
+        "--add-data",
+        f"{toml_path};.",
         "--name",
         APP_NAME,
         str(project_dir / ENTRY_SCRIPT),
@@ -113,7 +147,7 @@ def build():
         spec_file.unlink()
 
     print("\n" + "=" * 55)
-    print("[ГОТОВО] Все тесты пройдены, пакет для поставки собран:")
+    print(f"[ГОТОВО] VibeCode Helper v{version} успешно собран:")
     print(f" -> {release_package_dir}")
     print(f"Просто скопируй папку '{APP_NAME}' в корень любого проекта!")
     print("=" * 55)

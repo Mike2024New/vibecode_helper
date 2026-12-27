@@ -6,6 +6,7 @@ class SettingsTabMixin:
 
     def build_settings_tab(self):
         self.tab_settings.grid_columnconfigure(0, weight=1)
+        self.tab_settings.grid_rowconfigure(3, weight=1)
 
         # Карточка 1: Рабочая директория
         root_card = ctk.CTkFrame(
@@ -159,6 +160,17 @@ class SettingsTabMixin:
             controls_row, text=f"{self.font_size} px", font=("Arial", 13, "bold")
         )
         self.font_size_label.pack(side="left")
+
+        # Нижний колонтитул с версией приложения
+        footer_row = ctk.CTkFrame(self.tab_settings, fg_color="transparent")
+        footer_row.grid(row=3, column=0, padx=12, pady=(4, 4), sticky="sew")
+
+        ctk.CTkLabel(
+            footer_row,
+            text=f"VibeCode Helper v{self.app_version}",
+            font=("Consolas", 11, "bold"),
+            text_color=("gray45", "gray60"),
+        ).pack(side="left", anchor="s")
 
     def change_theme(self, choice: str):
         self.appearance_mode = "light" if "Светлая" in choice else "dark"

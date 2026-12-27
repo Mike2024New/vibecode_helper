@@ -1,5 +1,8 @@
 import sys
+import tomllib
 from pathlib import Path
+
+FALLBACK_VERSION = "1.3.0"
 
 DEFAULT_GLOBAL_EXCLUDES = [
     ".git",
@@ -82,3 +85,21 @@ def get_app_executable_path() -> Path:
 def get_resource_path(relative_path: str) -> Path:
     base_path = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
     return base_path / relative_path
+
+
+def get_app_version() -> str:
+    """Читает актуальную версию из pyproject.toml (в dev-режиме или внутри собранного .exe)."""
+    candidates = [
+        get_resource_path("pyproject.toml"),
+        Path(__file__).resolve().parent.parent / "pyproject.toml",
+    ]
+    for toml_path in candidates:
+        if toml_path.exists():
+            try:
+                data = tomllib.loads(toml_path.read_text(encoding="utf-8"))
+                version = data.get("project", {}).get("version")
+                if version:
+                    return str(version).strip()
+            except Exception:
+                pass
+    return FALLBACK_VERSION
