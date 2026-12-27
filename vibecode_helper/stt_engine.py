@@ -16,7 +16,6 @@ MODEL_HINTS: dict[str, tuple[str, str]] = {
     ),
 }
 
-
 @dataclass
 class LocalSTTModelInfo:
     folder_name: str
@@ -25,7 +24,6 @@ class LocalSTTModelInfo:
     description: str
     has_int8: bool
     has_fp32: bool
-
 
 def infer_onnx_asr_model_id(folder_name: str) -> str:
     """Сопоставляет имя локальной папки модели с идентификатором onnx-asr."""
@@ -38,9 +36,8 @@ def infer_onnx_asr_model_id(folder_name: str) -> str:
         return "gigaam-multilingual-ctc"
     return lower
 
-
 def discover_local_stt_models(models_root: Path) -> list[LocalSTTModelInfo]:
-    """Сканирует папку models/ и возвращает список доступных локальных ONNX-моделей."""
+    """Сканирует папку models/ и возвращает список готовых (полностью скачанных) ONNX-моделей."""
     if not models_root.exists() or not models_root.is_dir():
         return []
 
@@ -49,7 +46,8 @@ def discover_local_stt_models(models_root: Path) -> list[LocalSTTModelInfo]:
         if not entry.is_dir():
             continue
 
-        onnx_files = list(entry.glob("*.onnx"))
+        # Учитываем только завершённые .onnx файлы (игнорируя временные .onnx.part)
+        onnx_files = [f for f in entry.glob("*.onnx") if f.is_file()]
         if not onnx_files:
             continue
 
@@ -73,7 +71,6 @@ def discover_local_stt_models(models_root: Path) -> list[LocalSTTModelInfo]:
 
     return discovered
 
-
 class LocalSTTEngine:
     """Движок записи с микрофона и локального распознавания речи через onnx-asr."""
 
@@ -92,6 +89,11 @@ class LocalSTTEngine:
 
     def list_models(self) -> list[LocalSTTModelInfo]:
         return discover_local_stt_models(self.models_root)
+
+    def reset_cached_model(self):
+        """Сбрасывает закэшированную модель (например, после докачки новых весов)."""
+        self._loaded_model = None
+        self._loaded_key = None
 
     def start_recording(self) -> tuple[bool, str]:
         """Запускает захват аудио с микрофона (16 kHz, mono)."""

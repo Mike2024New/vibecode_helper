@@ -10,13 +10,27 @@ APP_NAME = "VibeCodeHelper"
 ENTRY_SCRIPT = "main.py"
 ICON_NAME = "app.ico"
 
+COLLECT_ALL_PACKAGES = (
+    "customtkinter",
+    "CTkToolTip",
+    "onnx_asr",
+    "onnxruntime",
+    "sounddevice",
+)
+
+HIDDEN_IMPORTS = (
+    "sounddevice",
+    "onnx_asr",
+    "numpy",
+)
+
 
 def read_project_version(project_dir: Path) -> str:
     toml_path = project_dir / "pyproject.toml"
     if not toml_path.exists():
-        return "1.3.0"
+        return "1.5.0"
     data = tomllib.loads(toml_path.read_text(encoding="utf-8"))
-    return str(data.get("project", {}).get("version", "1.3.0")).strip()
+    return str(data.get("project", {}).get("version", "1.5.0")).strip()
 
 
 def sync_version_in_presets(project_dir: Path, version: str):
@@ -113,8 +127,13 @@ def build():
         "PyInstaller",
         "--noconsole",
         "--onefile",
-        "--collect-all",
-        "customtkinter",
+    ]
+    for pkg in COLLECT_ALL_PACKAGES:
+        cmd.extend(["--collect-all", pkg])
+    for mod in HIDDEN_IMPORTS:
+        cmd.extend(["--hidden-import", mod])
+
+    cmd.extend([
         "--icon",
         str(icon_path),
         "--add-data",
@@ -124,7 +143,7 @@ def build():
         "--name",
         APP_NAME,
         str(project_dir / ENTRY_SCRIPT),
-    ]
+    ])
 
     result = subprocess.run(cmd, cwd=project_dir)
     if result.returncode != 0:
