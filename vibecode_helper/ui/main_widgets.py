@@ -1,4 +1,5 @@
 import customtkinter as ctk
+from .tooltips import attach_tooltip, format_hotkey_hint
 from .ui_theme import NEUTRAL_ICON_BTN_STYLE
 
 
@@ -29,14 +30,39 @@ def build_main_tab_layout(app):
         **NEUTRAL_ICON_BTN_STYLE,
     )
     app.copy_root_btn.pack(side="left", padx=(8, 0))
+    attach_tooltip(app.copy_root_btn, "Скопировать путь корня проекта в буфер")
 
     right_controls = [
-        ("pin_btn", "📌", app.toggle_pin, 0),
-        ("compact_btn", "🗕", app.toggle_compact_mode, 6),
-        ("auto_watch_btn", "⚡", app.toggle_auto_watch, 6),
-        ("batch_mode_btn", "📦", app.toggle_batch_mode, 6),
+        (
+            "pin_btn",
+            "📌",
+            app.toggle_pin,
+            0,
+            lambda: f"Закрепить окно поверх остальных окон{format_hotkey_hint(app, 'toggle_pin', 'Ctrl+T')}",
+        ),
+        (
+            "compact_btn",
+            "🗕",
+            app.toggle_compact_mode,
+            6,
+            lambda: f"Свернуть в компактный мини-режим{format_hotkey_hint(app, 'toggle_compact', 'Ctrl+M')}",
+        ),
+        (
+            "auto_watch_btn",
+            "⚡",
+            app.toggle_auto_watch,
+            6,
+            lambda: f"Авто-ловушка буфера обмена{format_hotkey_hint(app, 'toggle_auto_watch', 'Ctrl+E')}",
+        ),
+        (
+            "batch_mode_btn",
+            "📦",
+            app.toggle_batch_mode,
+            6,
+            lambda: f"Пакетный режим мульти-вставки файлов{format_hotkey_hint(app, 'toggle_batch', 'Ctrl+B')}",
+        ),
     ]
-    for attr_name, icon_text, callback, pad_right in right_controls:
+    for attr_name, icon_text, callback, pad_right, tip_provider in right_controls:
         btn = ctk.CTkButton(
             top_frame,
             text=icon_text,
@@ -48,6 +74,7 @@ def build_main_tab_layout(app):
         )
         btn.pack(side="right", padx=(0, pad_right))
         setattr(app, attr_name, btn)
+        attach_tooltip(btn, tip_provider)
 
     app.entry_hint_label = ctk.CTkLabel(
         top_frame,
@@ -83,8 +110,9 @@ def build_main_tab_layout(app):
         command=app.paste_code_to_file,
     )
     app.main_paste_btn.grid(row=0, column=1, padx=(0, 8))
+    attach_tooltip(app.main_paste_btn, "Записать код из буфера обмена в проект (Enter)")
 
-    ctk.CTkButton(
+    del_btn = ctk.CTkButton(
         mid_frame,
         text="Удалить",
         width=95,
@@ -93,7 +121,9 @@ def build_main_tab_layout(app):
         fg_color="#b71c1c",
         hover_color="#7f0000",
         command=app.delete_target_file,
-    ).grid(row=0, column=2)
+    )
+    del_btn.grid(row=0, column=2)
+    attach_tooltip(del_btn, "Удалить указанный файл (с возможностью отката в истории)")
 
     # --- Нижняя панель: Слева История (откат), Справа Инфо-лог ---
     bottom_split = ctk.CTkFrame(app.tab_main, fg_color="transparent")
@@ -113,7 +143,7 @@ def build_main_tab_layout(app):
     )
     app.history_header_label.pack(side="left")
 
-    ctk.CTkButton(
+    clear_hist_btn = ctk.CTkButton(
         hist_header_row,
         text="🧹",
         width=26,
@@ -121,7 +151,9 @@ def build_main_tab_layout(app):
         font=("Arial", 12),
         command=app.clear_history_list,
         **NEUTRAL_ICON_BTN_STYLE,
-    ).pack(side="right")
+    )
+    clear_hist_btn.pack(side="right")
+    attach_tooltip(clear_hist_btn, "Очистить список истории изменений")
 
     log_header_row = ctk.CTkFrame(bottom_split, fg_color="transparent")
     log_header_row.grid(row=0, column=1, padx=(5, 2), pady=(0, 3), sticky="ew")
@@ -133,7 +165,7 @@ def build_main_tab_layout(app):
         text_color=("gray25", "gray80"),
     ).pack(side="left")
 
-    ctk.CTkButton(
+    clear_log_btn = ctk.CTkButton(
         log_header_row,
         text="🧹",
         width=26,
@@ -141,7 +173,9 @@ def build_main_tab_layout(app):
         font=("Arial", 12),
         command=app.clear_info_log,
         **NEUTRAL_ICON_BTN_STYLE,
-    ).pack(side="right")
+    )
+    clear_log_btn.pack(side="right")
+    attach_tooltip(clear_log_btn, "Очистить окно инфо-лога")
 
     app.history_scroll = ctk.CTkScrollableFrame(
         bottom_split,

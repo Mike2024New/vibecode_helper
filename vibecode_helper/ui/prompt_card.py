@@ -1,5 +1,6 @@
 from typing import Callable
 import customtkinter as ctk
+from .tooltips import attach_tooltip
 
 
 def format_selected_prompts(prompts: list[dict]) -> tuple[str, int]:
@@ -52,6 +53,7 @@ def create_prompt_card(
         command=lambda i=row_idx, v=var: on_toggle(i, v.get()),
     )
     chk.grid(row=0, column=0, padx=(10, 4), pady=8)
+    attach_tooltip(chk, "Включить или выключить этот промпт при копировании")
 
     # Название и превью текста промпта
     info_box = ctk.CTkFrame(card, fg_color="transparent")
@@ -89,7 +91,7 @@ def create_prompt_card(
     ).pack(anchor="w")
 
     # Кнопка просмотра (для системного) или редактирования (для пользовательского)
-    ctk.CTkButton(
+    view_edit_btn = ctk.CTkButton(
         card,
         text="👁" if is_system else "✎",
         width=32,
@@ -99,11 +101,16 @@ def create_prompt_card(
         hover_color=("gray68", "#505050"),
         text_color=("gray10", "white"),
         command=lambda i=row_idx: on_edit_or_view(i),
-    ).grid(row=0, column=2, padx=3, pady=6)
+    )
+    view_edit_btn.grid(row=0, column=2, padx=3, pady=6)
+    attach_tooltip(
+        view_edit_btn,
+        "Просмотреть текст системного промпта" if is_system else "Редактировать мини-промпт",
+    )
 
     # Для пользовательских промптов — кнопка удаления; для системного — замочек
     if is_system:
-        ctk.CTkButton(
+        lock_btn = ctk.CTkButton(
             card,
             text="🔒",
             width=32,
@@ -112,9 +119,11 @@ def create_prompt_card(
             fg_color=("gray82", "#2f2f2f"),
             text_color=("gray45", "gray55"),
             state="disabled",
-        ).grid(row=0, column=3, padx=(3, 8), pady=6)
+        )
+        lock_btn.grid(row=0, column=3, padx=(3, 8), pady=6)
+        attach_tooltip(lock_btn, "Системный промпт защищён от удаления")
     else:
-        ctk.CTkButton(
+        del_btn = ctk.CTkButton(
             card,
             text="✕",
             width=32,
@@ -123,4 +132,6 @@ def create_prompt_card(
             fg_color="#8e2424",
             hover_color="#b71c1c",
             command=lambda i=row_idx: on_delete(i),
-        ).grid(row=0, column=3, padx=(3, 8), pady=6)
+        )
+        del_btn.grid(row=0, column=3, padx=(3, 8), pady=6)
+        attach_tooltip(del_btn, "Удалить мини-промпт")

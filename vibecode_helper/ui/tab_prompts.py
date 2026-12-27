@@ -3,6 +3,7 @@ from loguru import logger
 
 from .prompt_card import create_prompt_card, format_selected_prompts
 from .prompt_dialog import PromptEditorDialog
+from .tooltips import attach_tooltip
 
 
 class PromptsTabMixin:
@@ -22,7 +23,7 @@ class PromptsTabMixin:
             font=("Arial", 13, "bold"),
         ).pack(side="left")
 
-        ctk.CTkButton(
+        add_prompt_btn = ctk.CTkButton(
             header_row,
             text="➕ Добавить",
             width=115,
@@ -31,7 +32,9 @@ class PromptsTabMixin:
             fg_color="#2e7d32",
             hover_color="#1b5e20",
             command=self.open_add_prompt_dialog,
-        ).pack(side="right", padx=(6, 0))
+        )
+        add_prompt_btn.pack(side="right", padx=(6, 0))
+        attach_tooltip(add_prompt_btn, "Создать новый пользовательский мини-промпт")
 
         self.copy_prompts_btn = ctk.CTkButton(
             header_row,
@@ -44,6 +47,10 @@ class PromptsTabMixin:
             command=self.copy_selected_prompts,
         )
         self.copy_prompts_btn.pack(side="right")
+        attach_tooltip(
+            self.copy_prompts_btn,
+            "Скопировать все отмеченные галочкой промпты единым блоком в буфер обмена",
+        )
 
         # Список плашек промптов
         self.prompts_scroll = ctk.CTkScrollableFrame(

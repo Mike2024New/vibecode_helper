@@ -1,4 +1,5 @@
 import customtkinter as ctk
+from .tooltips import attach_tooltip, format_hotkey_hint
 from .ui_theme import NEUTRAL_ICON_BTN_STYLE
 
 
@@ -22,12 +23,32 @@ def build_mini_mode_frame(app) -> ctk.CTkFrame:
     app.mini_status_label.grid(row=0, column=0, padx=(0, 6), sticky="ew")
 
     mini_buttons = [
-        ("mini_batch_btn", "📦", app.toggle_batch_mode),
-        ("mini_auto_watch_btn", "⚡", app.toggle_auto_watch),
-        ("mini_expand_btn", "🗖", app.toggle_compact_mode),
-        ("mini_pin_btn", "📌", app.toggle_pin),
+        (
+            "mini_batch_btn",
+            "📦",
+            app.toggle_batch_mode,
+            lambda: f"Пакетный режим мульти-вставки{format_hotkey_hint(app, 'toggle_batch', 'Ctrl+B')}",
+        ),
+        (
+            "mini_auto_watch_btn",
+            "⚡",
+            app.toggle_auto_watch,
+            lambda: f"Авто-ловушка буфера обмена{format_hotkey_hint(app, 'toggle_auto_watch', 'Ctrl+E')}",
+        ),
+        (
+            "mini_expand_btn",
+            "🗖",
+            app.toggle_compact_mode,
+            lambda: f"Развернуть в полный режим{format_hotkey_hint(app, 'toggle_compact', 'Ctrl+M')}",
+        ),
+        (
+            "mini_pin_btn",
+            "📌",
+            app.toggle_pin,
+            lambda: f"Закрепить поверх всех окон{format_hotkey_hint(app, 'toggle_pin', 'Ctrl+T')}",
+        ),
     ]
-    for col_idx, (attr_name, icon_text, callback) in enumerate(mini_buttons, start=1):
+    for col_idx, (attr_name, icon_text, callback, tip_provider) in enumerate(mini_buttons, start=1):
         pad_right = 0 if col_idx == len(mini_buttons) else 4
         btn = ctk.CTkButton(
             top_row,
@@ -40,6 +61,7 @@ def build_mini_mode_frame(app) -> ctk.CTkFrame:
         )
         btn.grid(row=0, column=col_idx, padx=(0, pad_right))
         setattr(app, attr_name, btn)
+        attach_tooltip(btn, tip_provider)
 
     app.mini_paste_btn = ctk.CTkButton(
         frame,
@@ -51,5 +73,6 @@ def build_mini_mode_frame(app) -> ctk.CTkFrame:
         command=app.paste_code_to_file,
     )
     app.mini_paste_btn.grid(row=1, column=0, padx=10, pady=(2, 10), sticky="nsew")
+    attach_tooltip(app.mini_paste_btn, "Записать код из буфера обмена в проект")
 
     return frame

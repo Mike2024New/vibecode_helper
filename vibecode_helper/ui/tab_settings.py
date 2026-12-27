@@ -1,5 +1,6 @@
 import re
 import customtkinter as ctk
+from .hotkeys_dialog import DEFAULT_HOTKEYS, HotkeysDialog
 from .settings_widgets import build_settings_tab_layout
 
 
@@ -11,6 +12,23 @@ class SettingsTabMixin:
         self._marker_lines_after_id = None
         self._font_size_after_id = None
         build_settings_tab_layout(self)
+
+    def open_hotkeys_dialog(self):
+        """Открывает модальное окно настройки горячих клавиш."""
+        dlg = HotkeysDialog(self)
+        self.wait_window(dlg)
+
+    def refresh_hotkeys_summary(self):
+        if hasattr(self, "hotkeys_summary_label") and self.hotkeys_summary_label.winfo_exists():
+            hk = getattr(self, "hotkeys", DEFAULT_HOTKEYS)
+            summary_text = (
+                f"🎙 {hk.get('stt_ptt', 'Ctrl+Space')} | "
+                f"🗕 {hk.get('toggle_compact', 'Ctrl+M')} | "
+                f"📦 {hk.get('toggle_batch', 'Ctrl+B')} | "
+                f"⚡ {hk.get('toggle_auto_watch', 'Ctrl+E')} | "
+                f"📌 {hk.get('toggle_pin', 'Ctrl+T')}"
+            )
+            self.hotkeys_summary_label.configure(text=summary_text)
 
     def change_theme(self, choice: str):
         self.appearance_mode = "light" if "Светлая" in choice else "dark"

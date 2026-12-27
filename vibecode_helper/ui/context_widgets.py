@@ -1,4 +1,5 @@
 import customtkinter as ctk
+from .tooltips import attach_tooltip
 
 
 def build_context_tab_layout(app):
@@ -26,6 +27,10 @@ def build_context_tab_layout(app):
         command=lambda: app.copy_selected_group(as_file=False),
     )
     app.group_copy_text_btn.pack(side="left", padx=(10, 4))
+    attach_tooltip(
+        app.group_copy_text_btn,
+        "Скопировать объединённый контекст отмеченных плашек как текст (без дублей)",
+    )
 
     app.group_copy_file_btn = ctk.CTkButton(
         header_row,
@@ -38,6 +43,10 @@ def build_context_tab_layout(app):
         command=lambda: app.copy_selected_group(as_file=True),
     )
     app.group_copy_file_btn.pack(side="left", padx=(0, 6))
+    attach_tooltip(
+        app.group_copy_file_btn,
+        "Упаковать контекст отмеченных плашек во временный .txt и положить в буфер как файл",
+    )
 
     app.specific_files_btn = ctk.CTkButton(
         header_row,
@@ -50,8 +59,12 @@ def build_context_tab_layout(app):
         command=app.open_specific_files_dialog,
     )
     app.specific_files_btn.pack(side="left", padx=(0, 6))
+    attach_tooltip(
+        app.specific_files_btn,
+        "Вставить ответ ИИ со списком недостающих файлов и скопировать только их",
+    )
 
-    ctk.CTkButton(
+    add_preset_btn = ctk.CTkButton(
         header_row,
         text="➕ Добавить",
         width=105,
@@ -60,7 +73,9 @@ def build_context_tab_layout(app):
         fg_color="#2e7d32",
         hover_color="#1b5e20",
         command=app.open_add_preset_dialog,
-    ).pack(side="right")
+    )
+    add_preset_btn.pack(side="right")
+    attach_tooltip(add_preset_btn, "Создать новый шаблон сбора контекста")
 
     app.include_prompts_var = ctk.BooleanVar(
         value=bool(getattr(app, "include_prompts_in_context", False))
@@ -73,6 +88,10 @@ def build_context_tab_layout(app):
         command=app.on_toggle_include_prompts,
     )
     app.include_prompts_switch.pack(side="right", padx=(0, 8))
+    attach_tooltip(
+        app.include_prompts_switch,
+        "Автоматически добавлять отмеченные мини-промпты в конец копируемого контекста",
+    )
 
     app.presets_scroll = ctk.CTkScrollableFrame(
         app.tab_context,
@@ -135,11 +154,13 @@ def build_context_tab_layout(app):
     app.global_excl_entry.grid(row=0, column=0, padx=(0, 8), sticky="ew")
     app.global_excl_entry.insert(0, ", ".join(app.global_excludes))
 
-    ctk.CTkButton(
+    save_excl_btn = ctk.CTkButton(
         excl_bottom,
         text="Сохранить",
         width=95,
         height=32,
         font=("Arial", 12, "bold"),
         command=app.save_global_excludes_from_ui,
-    ).grid(row=0, column=1)
+    )
+    save_excl_btn.grid(row=0, column=1)
+    attach_tooltip(save_excl_btn, "Сохранить список глобальных исключений и пересчитать токены")

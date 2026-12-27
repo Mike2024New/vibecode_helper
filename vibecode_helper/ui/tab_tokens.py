@@ -8,6 +8,7 @@ from ..token_estimator import (
     format_number_spaced,
 )
 from .tokens_widgets import build_limits_panel, build_metrics_panel
+from .tooltips import attach_tooltip
 
 
 class TokensTabMixin:
@@ -27,7 +28,7 @@ class TokensTabMixin:
             font=("Arial", 13, "bold"),
         ).pack(side="left")
 
-        ctk.CTkButton(
+        clear_btn = ctk.CTkButton(
             top_row,
             text="Очистить",
             width=80,
@@ -37,9 +38,11 @@ class TokensTabMixin:
             hover_color=("gray68", "#4a4a4a"),
             text_color=("gray10", "white"),
             command=self.clear_token_analyzer,
-        ).pack(side="right", padx=(6, 0))
+        )
+        clear_btn.pack(side="right", padx=(6, 0))
+        attach_tooltip(clear_btn, "Очистить поле анализатора токенов")
 
-        ctk.CTkButton(
+        open_file_btn = ctk.CTkButton(
             top_row,
             text="📂 Открыть файл",
             width=130,
@@ -48,9 +51,11 @@ class TokensTabMixin:
             fg_color="#2e7d32",
             hover_color="#1b5e20",
             command=self.load_file_to_token_analyzer,
-        ).pack(side="right", padx=(6, 0))
+        )
+        open_file_btn.pack(side="right", padx=(6, 0))
+        attach_tooltip(open_file_btn, "Выбрать текстовый файл с диска для подсчёта токенов")
 
-        ctk.CTkButton(
+        clip_btn = ctk.CTkButton(
             top_row,
             text="📋 Взять из буфера",
             width=150,
@@ -59,7 +64,9 @@ class TokensTabMixin:
             fg_color="#1565C0",
             hover_color="#0D47A1",
             command=self.load_clipboard_to_token_analyzer,
-        ).pack(side="right")
+        )
+        clip_btn.pack(side="right")
+        attach_tooltip(clip_btn, "Загрузить содержимое буфера обмена и оценить его объём")
 
         self.metric_labels = build_metrics_panel(self.tab_tokens)
 

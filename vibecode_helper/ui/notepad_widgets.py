@@ -1,4 +1,6 @@
 import customtkinter as ctk
+from .tooltips import attach_tooltip, format_hotkey_hint
+
 
 def build_notepad_tab_layout(app):
     """Создаёт все UI-элементы вкладки «📝 Блокнот»."""
@@ -15,7 +17,7 @@ def build_notepad_tab_layout(app):
         font=("Arial", 13, "bold"),
     ).pack(side="left")
 
-    # Кнопка toggle-записи с микрофона (в отмеченном на скриншоте месте)
+    # Кнопка toggle-записи с микрофона
     app.stt_record_btn = ctk.CTkButton(
         top_row,
         text="🎙",
@@ -27,6 +29,13 @@ def build_notepad_tab_layout(app):
         command=app.toggle_stt_recording,
     )
     app.stt_record_btn.pack(side="left", padx=(8, 4))
+    attach_tooltip(
+        app.stt_record_btn,
+        lambda: (
+            "Голосовой ввод: клик для старта/стопа\n"
+            f"или зажать{format_hotkey_hint(app, 'stt_ptt', 'Ctrl+Space')} в поле текста"
+        ),
+    )
 
     # Кнопка выбора модели GigaAM
     app.stt_model_btn = ctk.CTkButton(
@@ -41,8 +50,12 @@ def build_notepad_tab_layout(app):
         command=app.open_stt_model_dialog,
     )
     app.stt_model_btn.pack(side="left", padx=(0, 6))
+    attach_tooltip(
+        app.stt_model_btn,
+        lambda: f"Выбор модели распознавания речи (сейчас: {getattr(app, 'stt_model', 'gigaam-v3-e2e-ctc')})",
+    )
 
-    ctk.CTkButton(
+    clear_btn = ctk.CTkButton(
         top_row,
         text="Очистить",
         width=76,
@@ -52,9 +65,11 @@ def build_notepad_tab_layout(app):
         hover_color=("gray68", "#4a4a4a"),
         text_color=("gray10", "white"),
         command=app.clear_notepad,
-    ).pack(side="right", padx=(6, 0))
+    )
+    clear_btn.pack(side="right", padx=(6, 0))
+    attach_tooltip(clear_btn, "Очистить поле блокнота")
 
-    ctk.CTkButton(
+    prompts_btn = ctk.CTkButton(
         top_row,
         text="💬 + Промпты",
         width=112,
@@ -63,9 +78,11 @@ def build_notepad_tab_layout(app):
         fg_color="#4527A0",
         hover_color="#311B92",
         command=app.append_prompts_to_notepad,
-    ).pack(side="right", padx=(6, 0))
+    )
+    prompts_btn.pack(side="right", padx=(6, 0))
+    attach_tooltip(prompts_btn, "Добавить активные мини-промпты в конец текста")
 
-    ctk.CTkButton(
+    open_file_btn = ctk.CTkButton(
         top_row,
         text="📂 Открыть файл",
         width=122,
@@ -74,9 +91,11 @@ def build_notepad_tab_layout(app):
         fg_color="#2e7d32",
         hover_color="#1b5e20",
         command=app.open_file_in_notepad,
-    ).pack(side="right", padx=(6, 0))
+    )
+    open_file_btn.pack(side="right", padx=(6, 0))
+    attach_tooltip(open_file_btn, "Открыть текстовый файл проекта в блокноте")
 
-    ctk.CTkButton(
+    paste_btn = ctk.CTkButton(
         top_row,
         text="📋 Из буфера",
         width=110,
@@ -85,7 +104,9 @@ def build_notepad_tab_layout(app):
         fg_color="#37474F",
         hover_color="#263238",
         command=app.paste_clipboard_to_notepad,
-    ).pack(side="right")
+    )
+    paste_btn.pack(side="right")
+    attach_tooltip(paste_btn, "Добавить текст из буфера обмена")
 
     # --- Центральное поле редактора ---
     app.notepad_textbox = ctk.CTkTextbox(
@@ -143,6 +164,7 @@ def build_notepad_tab_layout(app):
         command=lambda: app.copy_notepad_content(as_file=False),
     )
     app.notepad_copy_text_btn.pack(side="left", padx=(0, 6))
+    attach_tooltip(app.notepad_copy_text_btn, "Скопировать содержимое блокнота как обычный текст")
 
     app.notepad_copy_file_btn = ctk.CTkButton(
         btns_col,
@@ -155,3 +177,4 @@ def build_notepad_tab_layout(app):
         command=lambda: app.copy_notepad_content(as_file=True),
     )
     app.notepad_copy_file_btn.pack(side="left")
+    attach_tooltip(app.notepad_copy_file_btn, "Упаковать текст во временный .txt и положить в буфер как файл")

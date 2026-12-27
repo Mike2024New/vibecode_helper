@@ -6,6 +6,7 @@ import pytest
 
 from vibecode_helper.ui import app as app_module
 from vibecode_helper.ui.app import CodePasterApp
+from vibecode_helper.ui.hotkeys_dialog import HotkeysDialog
 from vibecode_helper.ui.specific_files_dialog import SpecificFilesDialog
 from vibecode_helper.ui.stt_model_dialog import STTModelDialog
 
@@ -18,12 +19,11 @@ def _t_file(p: str) -> str:
 
 
 def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
-    """Smoke-тест: GUI, все 6 вкладок, мини-режим, авто-ловушка, пакеты, группы, блокнот и STT."""
+    """Smoke-тест: GUI, 6 вкладок, режимы, пакеты, блокнот, STT и горячие клавиши."""
     fake_entry = tmp_path / "main.py"
     (tmp_path / "sample.py").write_text("x = 1\n", encoding="utf-8")
     (tmp_path / "app.log").write_text("INFO ok\n", encoding="utf-8")
 
-    # Создаём тестовую папку models с двумя моделями для проверки STTModelDialog
     m_multi = tmp_path / "models" / "gigaam-multilingual-ctc-onnx"
     m_multi.mkdir(parents=True)
     (m_multi / "multilingual_ctc.int8.onnx").write_bytes(b"fake")
@@ -42,7 +42,7 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
     try:
         application.update()
 
-        # 1. Проверяем все 6 вкладок (включая Блокнот)
+        # 1. Проверяем все 6 вкладок
         expected_tabs = [
             "Главная",
             "📦 Контекст",
@@ -118,7 +118,6 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         assert application.history.entries[0].action_type == "BATCH"
         assert "[чтение мульти 📦]" in application.log_box.get("1.0", "end")
 
-        # Откатываем весь пакет одной кнопкой
         application.on_revert_history_entry(application.history.entries[0])
         assert not (tmp_path / "batch_one.py").exists()
         assert not (tmp_path / "sub" / "batch_two.py").exists()
@@ -195,12 +194,30 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         assert application.notepad_textbox.get("1.0", "end-1c") == ""
         assert application.notepad_stats_label.cget("text").startswith("≈ 0 ток.")
 
-        # 7. Переключаем подмешивание промптов в контекст
+        # 7. Проверяем диалог настройки горячих клавиш и защиту от конфликтов
+        application.tabview.set("⚙ Настройки")
+        application.update()
+
+        hk_dlg = HotkeysDialog(application)
+        # Попытка назначить одну комбинацию на два действия должна отклоняться
+        hk_dlg.option_menus["toggle_compact"].set("F4")
+        hk_dlg.option_menus["toggle_batch"].set("F4")
+        hk_dlg.on_save()
+        assert hk_dlg.winfo_exists()
+        assert "Конфликт" in hk_dlg.status_label.cget("text")
+
+        # Уникальная комбинация сохраняется и закрывает окно
+        hk_dlg.option_menus["toggle_batch"].set("F8")
+        hk_dlg.on_save()
+        assert application.hotkeys["toggle_compact"] == "F4"
+        assert application.hotkeys["toggle_batch"] == "F8"
+
+        # 8. Переключаем подмешивание промптов в контекст
         application.include_prompts_var.set(True)
         application.on_toggle_include_prompts()
         assert application.include_prompts_in_context is True
 
-        # 8. Снова включаем мини-режим перед закрытием, чтобы проверить защиту геометрии
+        # 9. Снова включаем мини-режим перед закрытием, чтобы проверить защиту геометрии
         application.toggle_compact_mode()
         application.update()
 
@@ -214,6 +231,8 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
     assert saved_data["include_prompts_in_context"] is True
     assert saved_data["stt_model"] == "gigaam-multilingual-ctc-onnx"
     assert saved_data["stt_prefer_int8"] is False
+    assert saved_data["hotkeys"]["toggle_compact"] == "F4"
+    assert saved_data["hotkeys"]["toggle_batch"] == "F8"
     assert saved_data["presets"][0]["selected"] is True
     assert saved_data["presets"][1]["selected"] is True
     assert not str(saved_data.get("window_geometry", "")).startswith("370x110")

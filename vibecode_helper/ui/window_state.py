@@ -11,9 +11,20 @@ from ..config import (
     DEFAULT_PROMPTS,
     FALLBACK_VERSION,
 )
+from .hotkey_bindings import HotkeysBindingMixin
+from .hotkeys_dialog import DEFAULT_HOTKEYS
 
-class WindowStateMixin:
+
+class WindowStateMixin(HotkeysBindingMixin):
     """Управление конфигурацией (presets.json), геометрией окна и горячими клавишами."""
+
+    def _merge_hotkeys_with_defaults(self, loaded_hk) -> dict[str, str]:
+        merged = dict(DEFAULT_HOTKEYS)
+        if isinstance(loaded_hk, dict):
+            for k, v in loaded_hk.items():
+                if k in merged and isinstance(v, str):
+                    merged[k] = v
+        return merged
 
     def _ensure_system_prompts(self, loaded_prompts: list[dict]) -> list[dict]:
         """Гарантирует наличие системных промптов и актуальность их текста, сохраняя флаг enabled."""
@@ -48,6 +59,7 @@ class WindowStateMixin:
             ),
             "stt_model": getattr(self, "stt_model", "gigaam-v3-e2e-ctc"),
             "stt_prefer_int8": bool(getattr(self, "stt_prefer_int8", True)),
+            "hotkeys": getattr(self, "hotkeys", dict(DEFAULT_HOTKEYS)),
             "appearance_mode": self.appearance_mode,
             "history_limit": self.history_limit,
             "marker_search_lines": self.marker_search_lines,
@@ -74,6 +86,7 @@ class WindowStateMixin:
                 )
                 self.stt_model = str(data.get("stt_model", "gigaam-v3-e2e-ctc"))
                 self.stt_prefer_int8 = bool(data.get("stt_prefer_int8", True))
+                self.hotkeys = self._merge_hotkeys_with_defaults(data.get("hotkeys"))
                 self.appearance_mode = data.get("appearance_mode", "dark")
                 self.history_limit = int(data.get("history_limit", 10))
                 self.marker_search_lines = int(data.get("marker_search_lines", 20))
@@ -97,6 +110,7 @@ class WindowStateMixin:
         self.include_prompts_in_context = False
         self.stt_model = "gigaam-v3-e2e-ctc"
         self.stt_prefer_int8 = True
+        self.hotkeys = dict(DEFAULT_HOTKEYS)
         self.save_presets_config(force=True)
 
     def save_presets_config(self, force: bool = False):
@@ -156,18 +170,3 @@ class WindowStateMixin:
             logger.warning(f"Не удалось сохранить геометрию при закрытии: {e}")
         finally:
             self.destroy()
-
-    def bind_universal_hotkeys(self):
-        def keypress(event):
-            if event.state & 4:
-                if event.keycode == 86:
-                    event.widget.event_generate("<<Paste>>")
-                    return "break"
-                elif event.keycode == 67:
-                    event.widget.event_generate("<<Copy>>")
-                    return "break"
-                elif event.keycode == 65:
-                    event.widget.event_generate("<<SelectAll>>")
-                    return "break"
-
-        self.bind_all("<KeyPress>", keypress)

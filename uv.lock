@@ -110,6 +110,7 @@ name = "copy-chat"
 version = "1.5.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "ctktooltip" },
     { name = "customtkinter" },
     { name = "loguru" },
     { name = "numpy" },
@@ -126,6 +127,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "ctktooltip", specifier = ">=0.8" },
     { name = "customtkinter", specifier = ">=6.0.0" },
     { name = "loguru", specifier = ">=0.8.0" },
     { name = "numpy", specifier = ">=1.26.0" },
@@ -137,6 +139,15 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=9.2.0" }]
+
+[[package]]
+name = "ctktooltip"
+version = "0.9"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/2c/46/cde993aeae881623d75ac95f8daa0c9b274e52239cca585ea4dc679db3c9/ctktooltip-0.9.tar.gz", hash = "sha256:46b20ddbf18f1822cc37c5fcca96ebcf610a53d154670c8448b84898055a45e9", size = 8661, upload-time = "2026-03-07T16:19:51.807Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9e/b4/f885a5308e6f410d7b3929e64e0471d76b055754d4f4ca7bd4e76782137d/ctktooltip-0.9-py3-none-any.whl", hash = "sha256:29c009fd425364197be70c1b9c441696a875daba8f4977d97a0e4c3f7e4fe468", size = 8805, upload-time = "2026-03-07T16:19:50.522Z" },
+]
 
 [[package]]
 name = "customtkinter"

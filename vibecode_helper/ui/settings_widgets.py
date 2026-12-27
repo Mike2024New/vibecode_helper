@@ -1,5 +1,6 @@
 import customtkinter as ctk
 from ..config import DEFAULT_CORRUPT_MARKERS
+from .hotkeys_dialog import DEFAULT_HOTKEYS
 
 
 def build_settings_tab_layout(app):
@@ -43,11 +44,51 @@ def build_settings_tab_layout(app):
     )
     app.settings_root_label.pack(side="left", padx=12)
 
-    # Карточка 2: Тема, глубина истории и поиск маркера пути
+    # Карточка 2: Горячие клавиши
+    hk_card = ctk.CTkFrame(
+        scroll, fg_color=("gray88", "#242424"), corner_radius=8
+    )
+    hk_card.grid(row=1, column=0, padx=6, pady=5, sticky="ew")
+
+    hk_row = ctk.CTkFrame(hk_card, fg_color="transparent")
+    hk_row.pack(fill="x", padx=14, pady=8)
+
+    ctk.CTkLabel(
+        hk_row, text="Горячие клавиши:", font=("Arial", 13, "bold")
+    ).pack(side="left", padx=(0, 12))
+
+    ctk.CTkButton(
+        hk_row,
+        text="⌨ Настроить клавиши",
+        width=185,
+        height=30,
+        font=("Arial", 12, "bold"),
+        fg_color="#37474F",
+        hover_color="#263238",
+        command=app.open_hotkeys_dialog,
+    ).pack(side="left")
+
+    hk = getattr(app, "hotkeys", DEFAULT_HOTKEYS)
+    summary_text = (
+        f"🎙 {hk.get('stt_ptt', 'Ctrl+Space')} | "
+        f"🗕 {hk.get('toggle_compact', 'Ctrl+M')} | "
+        f"📦 {hk.get('toggle_batch', 'Ctrl+B')} | "
+        f"⚡ {hk.get('toggle_auto_watch', 'Ctrl+E')} | "
+        f"📌 {hk.get('toggle_pin', 'Ctrl+T')}"
+    )
+    app.hotkeys_summary_label = ctk.CTkLabel(
+        hk_row,
+        text=summary_text,
+        font=("Consolas", 11, "bold"),
+        text_color=("#1565C0", "#64b5f6"),
+    )
+    app.hotkeys_summary_label.pack(side="left", padx=12)
+
+    # Карточка 3: Тема, глубина истории и поиск маркера пути
     mid_card = ctk.CTkFrame(
         scroll, fg_color=("gray88", "#242424"), corner_radius=8
     )
-    mid_card.grid(row=1, column=0, padx=6, pady=5, sticky="ew")
+    mid_card.grid(row=2, column=0, padx=6, pady=5, sticky="ew")
 
     theme_row = ctk.CTkFrame(mid_card, fg_color="transparent")
     theme_row.pack(fill="x", padx=14, pady=(8, 4))
@@ -121,11 +162,11 @@ def build_settings_tab_layout(app):
     )
     app.marker_lines_label.pack(side="left")
 
-    # Карточка 3: Настройки шрифта
+    # Карточка 4: Настройки шрифта
     font_card = ctk.CTkFrame(
         scroll, fg_color=("gray88", "#242424"), corner_radius=8
     )
-    font_card.grid(row=2, column=0, padx=6, pady=5, sticky="ew")
+    font_card.grid(row=3, column=0, padx=6, pady=5, sticky="ew")
 
     controls_row = ctk.CTkFrame(font_card, fg_color="transparent")
     controls_row.pack(fill="x", padx=14, pady=8)
@@ -164,11 +205,11 @@ def build_settings_tab_layout(app):
     )
     app.font_size_label.pack(side="left")
 
-    # Карточка 4: Стоп-фразы разрыва разметки чата
+    # Карточка 5: Стоп-фразы разрыва разметки чата
     corrupt_card = ctk.CTkFrame(
         scroll, fg_color=("gray88", "#242424"), corner_radius=8
     )
-    corrupt_card.grid(row=3, column=0, padx=6, pady=5, sticky="ew")
+    corrupt_card.grid(row=4, column=0, padx=6, pady=5, sticky="ew")
     corrupt_card.grid_columnconfigure(0, weight=1)
 
     corrupt_top = ctk.CTkFrame(corrupt_card, fg_color="transparent")
@@ -211,7 +252,7 @@ def build_settings_tab_layout(app):
 
     # Нижний колонтитул с версией приложения
     footer_row = ctk.CTkFrame(scroll, fg_color="transparent")
-    footer_row.grid(row=4, column=0, padx=8, pady=(6, 4), sticky="ew")
+    footer_row.grid(row=5, column=0, padx=8, pady=(6, 4), sticky="ew")
 
     ctk.CTkLabel(
         footer_row,
