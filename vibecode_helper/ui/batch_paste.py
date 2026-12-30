@@ -8,6 +8,7 @@ from ..file_ops import (
     write_code_to_file,
 )
 from ..history import BatchItemSnapshot
+from .cursor_toast import show_cursor_toast
 
 
 def build_failed_files_report(failed_paths: list[str], saved_count: int) -> str:
@@ -139,6 +140,18 @@ def execute_batch_paste(
         if hasattr(app, "pulse_paste_buttons"):
             app.pulse_paste_buttons()
         app.log(full_log_msg)
+        if total_failed > 0:
+            show_cursor_toast(
+                app,
+                f"Пакет: записано {saved_count} ф., ошибок: {total_failed}",
+                level="warning",
+            )
+        else:
+            show_cursor_toast(
+                app,
+                f"Пакет: успешно записано файлов — {saved_count}",
+                level="success",
+            )
     else:
         header = f"[ОШИБКА ПАКЕТА 📦] Не удалось применить ни один файл ({total_failed} шт.){auto_suffix}"
         app.history.record_batch(
@@ -149,5 +162,10 @@ def execute_batch_paste(
         )
         app.render_history_list()
         app.log(header + "\n" + "\n".join(errors))
+        show_cursor_toast(
+            app,
+            f"Ошибка пакета: не применено файлов — {total_failed}",
+            level="error",
+        )
 
     return saved_count > 0

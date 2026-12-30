@@ -35,6 +35,8 @@ def create_history_row(
     on_toggle_expand: Callable[[HistoryEntry], None] | None = None,
     on_revert_batch_item: Callable[[HistoryEntry, int], None] | None = None,
     on_copy_error_report: Callable[[HistoryEntry], None] | None = None,
+    on_open_in_explorer: Callable[[str, str], None] | None = None,
+    on_open_in_notepad: Callable[[str, str], None] | None = None,
 ):
     """Создаёт компактную карточку операции (одиночной, ошибочной или раскрываемого пакета)."""
     badge_map = {
@@ -181,6 +183,43 @@ def create_history_row(
         ).grid(row=1, column=0, pady=(1, 0), sticky="w")
 
     action_col = 3
+    if not is_batch:
+        if on_open_in_explorer is not None:
+            exp_btn = ctk.CTkButton(
+                header_frame,
+                text="📁",
+                width=26,
+                height=24,
+                font=("Arial", 12),
+                fg_color=("gray78", "#363636"),
+                hover_color=("gray68", "#4a4a4a"),
+                text_color=("gray15", "gray90"),
+                command=lambda root=entry.project_root, p=entry.rel_path: on_open_in_explorer(
+                    root, p
+                ),
+            )
+            exp_btn.grid(row=0, column=action_col, padx=(2, 0), pady=4)
+            attach_tooltip(exp_btn, "Показать файл в проводнике")
+            action_col += 1
+
+        if on_open_in_notepad is not None:
+            note_btn = ctk.CTkButton(
+                header_frame,
+                text="📝",
+                width=26,
+                height=24,
+                font=("Arial", 12),
+                fg_color=("gray78", "#363636"),
+                hover_color=("gray68", "#4a4a4a"),
+                text_color=("gray15", "gray90"),
+                command=lambda root=entry.project_root, p=entry.rel_path: on_open_in_notepad(
+                    root, p
+                ),
+            )
+            note_btn.grid(row=0, column=action_col, padx=(2, 0), pady=4)
+            attach_tooltip(note_btn, "Открыть файл во встроенном блокноте")
+            action_col += 1
+
     if entry.error_report and on_copy_error_report is not None:
         copy_err_btn = ctk.CTkButton(
             header_frame,
@@ -266,4 +305,6 @@ def create_history_row(
                 item_idx=idx,
                 item=item,
                 on_revert_item=on_revert_batch_item,
+                on_open_in_explorer=on_open_in_explorer,
+                on_open_in_notepad=on_open_in_notepad,
             )

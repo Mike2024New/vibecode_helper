@@ -212,10 +212,27 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         assert application.hotkeys["toggle_compact"] == "F4"
         assert application.hotkeys["toggle_batch"] == "F8"
 
-        # 8. Переключаем подмешивание промптов в контекст
+        # 8. Переключаем подмешивание промптов в контекст и проверяем тост у курсора
         application.include_prompts_var.set(True)
         application.on_toggle_include_prompts()
         assert application.include_prompts_in_context is True
+
+        assert application.cursor_toast_enabled is True
+        from vibecode_helper.ui.cursor_toast import show_cursor_toast
+
+        show_cursor_toast(application, "Тестовый тост", level="success", duration_ms=5000)
+        application.update()
+        assert application._cursor_toast_manager._win is not None
+        application._cursor_toast_manager.close()
+        application.update()
+
+        application.change_cursor_toast_seconds(7)
+        application._commit_cursor_toast_seconds()
+        assert application.cursor_toast_seconds == 7.0
+
+        application.cursor_toast_var.set(False)
+        application.toggle_cursor_toast_setting()
+        assert application.cursor_toast_enabled is False
 
         # 9. Снова включаем мини-режим перед закрытием, чтобы проверить защиту геометрии
         application.toggle_compact_mode()
@@ -229,6 +246,8 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
     assert presets_file.exists()
     saved_data = json.loads(presets_file.read_text(encoding="utf-8"))
     assert saved_data["include_prompts_in_context"] is True
+    assert saved_data["cursor_toast_enabled"] is False
+    assert saved_data["cursor_toast_seconds"] == 7.0
     assert saved_data["stt_model"] == "gigaam-multilingual-ctc-onnx"
     assert saved_data["stt_prefer_int8"] is False
     assert saved_data["hotkeys"]["toggle_compact"] == "F4"

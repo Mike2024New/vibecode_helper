@@ -1,6 +1,23 @@
+import ctypes
 import math
-from .main_actions import compute_clipboard_hash, execute_paste_code
+import sys
+from .cursor_toast import show_duplicate_confirm_toast
+from .main_actions import (
+    buffer_contains_any_marker,
+    compute_clipboard_hash,
+    execute_paste_code,
+)
 from .ui_theme import apply_toggle_button_style
+
+
+def _get_clipboard_sequence_number() -> int | None:
+    """Возвращает системный счётчик изменений буфера обмена Windows (меняется при каждом Ctrl+C)."""
+    if sys.platform == "win32":
+        try:
+            return int(ctypes.windll.user32.GetClipboardSequenceNumber())
+        except Exception:
+            return None
+    return None
 
 
 def _interpolate_hex_color(hex_a: str, hex_b: str, t: float) -> str:
@@ -22,6 +39,7 @@ class AutoWatchMixin:
         self.is_auto_watch = not self.is_auto_watch
 
         if self.is_auto_watch:
+            self._last_clipboard_seq = _get_clipboard_sequence_number()
             try:
                 current_clip = self.clipboard_get().replace("\r\n", "\n")
                 self._last_clipboard_hash = compute_clipboard_hash(current_clip)
@@ -50,6 +68,12 @@ class AutoWatchMixin:
         if not self.is_auto_watch:
             return
 
+        cur_seq = _get_clipboard_sequence_number()
+        last_seq = getattr(self, "_last_clipboard_seq", None)
+        seq_changed = cur_seq is not None and cur_seq != last_seq
+        if cur_seq is not None:
+            self._last_clipboard_seq = cur_seq
+
         try:
             clip = self.clipboard_get()
         except Exception:
@@ -61,6 +85,15 @@ class AutoWatchMixin:
             if clip_hash != self._last_clipboard_hash:
                 self._last_clipboard_hash = clip_hash
                 execute_paste_code(self, silent_if_no_marker=True)
+            elif seq_changed and buffer_contains_any_marker(self, normalized):
+                self.log("[INFO] Обнаружено повторное копирование того же блока — запрос подтверждения.")
+                show_duplicate_confirm_toast(
+                    self,
+                    on_confirm=lambda: execute_paste_code(
+                        self, silent_if_no_marker=True, force_repeat=True
+                    ),
+                    is_batch=bool(getattr(self, "is_batch_mode", False)),
+                )
 
         self._schedule_auto_watch_poll()
 

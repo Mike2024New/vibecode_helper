@@ -105,7 +105,14 @@ class NotepadTabMixin(NotepadSTTMixin):
         if not file_path_str:
             return
 
-        file_path = Path(file_path_str)
+        self.load_path_into_notepad(Path(file_path_str), switch_tab=False)
+
+    def load_path_into_notepad(self, file_path: Path, switch_tab: bool = True) -> bool:
+        """Загружает текстовый файл с диска в редактор блокнота."""
+        if not file_path.exists() or not file_path.is_file():
+            self.log(f"[БЛОКНОТ] Файл не найден: {file_path.name}")
+            return False
+
         try:
             raw_bytes = file_path.read_bytes()
             if b"\x00" in raw_bytes[:4096]:
@@ -114,17 +121,21 @@ class NotepadTabMixin(NotepadSTTMixin):
                     "Выбранный файл является бинарным и не может быть открыт в блокноте.",
                     parent=self,
                 )
-                return
+                return False
             text = raw_bytes.decode("utf-8", errors="replace").replace("\r\n", "\n")
         except Exception as e:
             messagebox.showerror("Ошибка чтения", f"Не удалось прочитать файл:\n{e}", parent=self)
-            return
+            return False
+
+        if switch_tab and hasattr(self, "tabview"):
+            self.tabview.set("📝 Блокнот")
 
         self.notepad_textbox.delete("1.0", "end")
         self.notepad_textbox.insert("1.0", text)
         self.recalculate_notepad_stats()
         self._set_notepad_status(f"✔ Открыт файл: {file_path.name}")
         self.log(f"[БЛОКНОТ] Открыт файл: {file_path.name}")
+        return True
 
     def append_prompts_to_notepad(self):
         prompts_block, count = format_selected_prompts(getattr(self, "prompts", []))

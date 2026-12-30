@@ -147,6 +147,42 @@ def build_behavior_card(parent, app, row: int):
     )
     app.marker_lines_label.pack(side="left")
 
+    toast_row = ctk.CTkFrame(card, fg_color="transparent")
+    toast_row.pack(fill="x", padx=14, pady=(2, 8))
+
+    toast_enabled = bool(getattr(app, "cursor_toast_enabled", True))
+    toast_sec = int(round(float(getattr(app, "cursor_toast_seconds", 4.0))))
+
+    app.cursor_toast_var = ctk.BooleanVar(value=toast_enabled)
+    app.cursor_toast_switch = ctk.CTkSwitch(
+        toast_row,
+        text="🔔 Алерт у курсора при вставке:",
+        variable=app.cursor_toast_var,
+        font=("Arial", 12, "bold"),
+        command=app.toggle_cursor_toast_setting,
+    )
+    app.cursor_toast_switch.pack(side="left", padx=(0, 12))
+
+    app.cursor_toast_slider = ctk.CTkSlider(
+        toast_row,
+        from_=1,
+        to=15,
+        number_of_steps=14,
+        width=130,
+        state="normal" if toast_enabled else "disabled",
+        command=app.change_cursor_toast_seconds,
+    )
+    app.cursor_toast_slider.set(toast_sec)
+    app.cursor_toast_slider.pack(side="left", padx=(0, 8))
+
+    app.cursor_toast_sec_label = ctk.CTkLabel(
+        toast_row,
+        text=f"{toast_sec} сек.",
+        font=("Arial", 12, "bold"),
+        text_color=("gray20", "gray85") if toast_enabled else ("gray50", "gray50"),
+    )
+    app.cursor_toast_sec_label.pack(side="left")
+
 
 def build_font_card(parent, app, row: int):
     card = ctk.CTkFrame(parent, fg_color=("gray88", "#242424"), corner_radius=8)

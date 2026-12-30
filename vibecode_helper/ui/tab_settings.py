@@ -12,6 +12,7 @@ class SettingsTabMixin:
         self._history_limit_after_id = None
         self._marker_lines_after_id = None
         self._font_size_after_id = None
+        self._toast_sec_after_id = None
         build_settings_tab_layout(self)
 
     def open_hotkeys_dialog(self):
@@ -30,6 +31,40 @@ class SettingsTabMixin:
                 f"📌 {hk.get('toggle_pin', 'Ctrl+T')}"
             )
             self.hotkeys_summary_label.configure(text=summary_text)
+
+    def toggle_cursor_toast_setting(self):
+        self.cursor_toast_enabled = bool(self.cursor_toast_var.get())
+        if hasattr(self, "cursor_toast_slider") and self.cursor_toast_slider.winfo_exists():
+            self.cursor_toast_slider.configure(
+                state="normal" if self.cursor_toast_enabled else "disabled"
+            )
+        if hasattr(self, "cursor_toast_sec_label") and self.cursor_toast_sec_label.winfo_exists():
+            self.cursor_toast_sec_label.configure(
+                text_color=("gray20", "gray85")
+                if self.cursor_toast_enabled
+                else ("gray50", "gray50")
+            )
+        self.save_presets_config()
+        state_lbl = "включён" if self.cursor_toast_enabled else "выключен"
+        self.log(f"[НАСТРОЙКИ] Всплывающий алерт у курсора: {state_lbl}.")
+
+    def change_cursor_toast_seconds(self, value: float):
+        new_sec = float(int(round(value)))
+        if new_sec == getattr(self, "cursor_toast_seconds", 4.0):
+            return
+        self.cursor_toast_seconds = new_sec
+        if hasattr(self, "cursor_toast_sec_label") and self.cursor_toast_sec_label.winfo_exists():
+            self.cursor_toast_sec_label.configure(text=f"{int(new_sec)} сек.")
+
+        if getattr(self, "_toast_sec_after_id", None) is not None:
+            self.after_cancel(self._toast_sec_after_id)
+        self._toast_sec_after_id = self.after(150, self._commit_cursor_toast_seconds)
+
+    def _commit_cursor_toast_seconds(self):
+        self._toast_sec_after_id = None
+        if getattr(self, "_is_closing", False):
+            return
+        self.save_presets_config()
 
     def change_theme(self, choice: str):
         self.appearance_mode = "light" if "Светлая" in choice else "dark"

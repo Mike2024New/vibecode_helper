@@ -1,6 +1,7 @@
 from typing import Callable
 import customtkinter as ctk
 from ..history import BatchItemSnapshot, HistoryEntry
+from .tooltips import attach_tooltip
 
 
 def short_path(path_str: str, limit: int = 26) -> str:
@@ -63,6 +64,8 @@ def render_batch_child_row(
     item_idx: int,
     item: BatchItemSnapshot,
     on_revert_item: Callable[[HistoryEntry, int], None],
+    on_open_in_explorer: Callable[[str, str], None] | None = None,
+    on_open_in_notepad: Callable[[str, str], None] | None = None,
 ):
     """Отрисовывает одну вложенную строку файла внутри раскрытого дерева пакета."""
     is_failed = item.action_type == "FAILED"
@@ -136,6 +139,39 @@ def render_batch_child_row(
         anchor="w",
     ).grid(row=1, column=0, pady=(1, 0), sticky="w")
 
+    btn_col = 2
+    if on_open_in_explorer is not None:
+        exp_btn = ctk.CTkButton(
+            child_row,
+            text="📁",
+            width=24,
+            height=22,
+            font=("Arial", 11),
+            fg_color=("gray78", "#343434"),
+            hover_color=("gray68", "#484848"),
+            text_color=("gray15", "gray90"),
+            command=lambda root=entry.project_root, p=item.rel_path: on_open_in_explorer(root, p),
+        )
+        exp_btn.grid(row=0, column=btn_col, padx=(2, 0), pady=3)
+        attach_tooltip(exp_btn, "Показать файл в проводнике")
+        btn_col += 1
+
+    if on_open_in_notepad is not None:
+        note_btn = ctk.CTkButton(
+            child_row,
+            text="📝",
+            width=24,
+            height=22,
+            font=("Arial", 11),
+            fg_color=("gray78", "#343434"),
+            hover_color=("gray68", "#484848"),
+            text_color=("gray15", "gray90"),
+            command=lambda root=entry.project_root, p=item.rel_path: on_open_in_notepad(root, p),
+        )
+        note_btn.grid(row=0, column=btn_col, padx=(2, 0), pady=3)
+        attach_tooltip(note_btn, "Открыть файл во встроенном блокноте")
+        btn_col += 1
+
     if is_failed:
         ctk.CTkButton(
             child_row,
@@ -146,7 +182,7 @@ def render_batch_child_row(
             fg_color=("#ffcdd2", "#5c1a1a"),
             text_color=("#b71c1c", "#fca5a5"),
             state="disabled",
-        ).grid(row=0, column=2, padx=(4, 5), pady=3)
+        ).grid(row=0, column=btn_col, padx=(4, 5), pady=3)
     elif item.reverted:
         ctk.CTkButton(
             child_row,
@@ -157,7 +193,7 @@ def render_batch_child_row(
             fg_color=("gray75", "#383838"),
             text_color=("gray40", "gray60"),
             state="disabled",
-        ).grid(row=0, column=2, padx=(4, 5), pady=3)
+        ).grid(row=0, column=btn_col, padx=(4, 5), pady=3)
     else:
         btn_fg = "#c62828" if is_created else "#d97706"
         btn_hover = "#8e0000" if is_created else "#b45309"
@@ -171,4 +207,4 @@ def render_batch_child_row(
             hover_color=btn_hover,
             text_color="white",
             command=lambda e=entry, idx=item_idx: on_revert_item(e, idx),
-        ).grid(row=0, column=2, padx=(4, 5), pady=3)
+        ).grid(row=0, column=btn_col, padx=(4, 5), pady=3)

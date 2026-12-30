@@ -63,6 +63,8 @@ class WindowStateMixin(HotkeysBindingMixin):
             "include_prompts_in_context": getattr(
                 self, "include_prompts_in_context", False
             ),
+            "cursor_toast_enabled": bool(getattr(self, "cursor_toast_enabled", True)),
+            "cursor_toast_seconds": float(getattr(self, "cursor_toast_seconds", 4.0)),
             "stt_model": getattr(self, "stt_model", "gigaam-v3-e2e-ctc"),
             "stt_prefer_int8": bool(getattr(self, "stt_prefer_int8", True)),
             "hotkeys": getattr(self, "hotkeys", dict(DEFAULT_HOTKEYS)),
@@ -91,6 +93,12 @@ class WindowStateMixin(HotkeysBindingMixin):
                 self.include_prompts_in_context = bool(
                     data.get("include_prompts_in_context", False)
                 )
+                self.cursor_toast_enabled = bool(
+                    data.get("cursor_toast_enabled", True)
+                )
+                self.cursor_toast_seconds = max(
+                    1.0, min(15.0, float(data.get("cursor_toast_seconds", 4.0)))
+                )
                 self.stt_model = str(data.get("stt_model", "gigaam-v3-e2e-ctc"))
                 self.stt_prefer_int8 = bool(data.get("stt_prefer_int8", True))
                 self.hotkeys = self._merge_hotkeys_with_defaults(data.get("hotkeys"))
@@ -116,6 +124,8 @@ class WindowStateMixin(HotkeysBindingMixin):
         self.corrupt_markers = list(DEFAULT_CORRUPT_MARKERS)
         self.prompts = build_default_prompts(self.tag_prefix)
         self.include_prompts_in_context = False
+        self.cursor_toast_enabled = True
+        self.cursor_toast_seconds = 4.0
         self.stt_model = "gigaam-v3-e2e-ctc"
         self.stt_prefer_int8 = True
         self.hotkeys = dict(DEFAULT_HOTKEYS)

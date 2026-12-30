@@ -1,5 +1,10 @@
+import os
+import subprocess
+import sys
+from pathlib import Path
 import customtkinter as ctk
 
+from ..file_ops import resolve_safe_target
 from ..history import HistoryEntry
 from .history_card import create_history_row
 from .main_actions import (
@@ -39,7 +44,54 @@ class MainTabMixin:
                 on_toggle_expand=self.on_toggle_history_entry_expand,
                 on_revert_batch_item=self.on_revert_batch_item_entry,
                 on_copy_error_report=self.on_copy_history_error_report,
+                on_open_in_explorer=self.on_open_history_file_in_explorer,
+                on_open_in_notepad=self.on_open_history_file_in_notepad,
             )
+
+    def on_open_history_file_in_explorer(self, project_root: str, rel_path: str):
+        target = resolve_safe_target(project_root, rel_path)
+        if target is None:
+            self.log(f"[ОШИБКА] Небезопасный путь: {rel_path}")
+            return
+
+        if target.exists():
+            if sys.platform == "win32":
+                subprocess.Popen(["explorer", "/select,", os.path.normpath(str(target))])
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", "-R", str(target)])
+            else:
+                subprocess.Popen(["xdg-open", str(target.parent)])
+            return
+
+        # Если сам файл удалён/откачен — открываем ближайшую существующую родительскую папку
+        fallback_dir = target.parent
+        root_path = Path(project_root).resolve()
+        while fallback_dir != root_path and not fallback_dir.exists():
+            fallback_dir = fallback_dir.parent
+
+        if fallback_dir.exists():
+            if sys.platform == "win32":
+                subprocess.Popen(["explorer", os.path.normpath(str(fallback_dir))])
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", str(fallback_dir)])
+            else:
+                subprocess.Popen(["xdg-open", str(fallback_dir)])
+            self.log(f"[INFO] Файл {rel_path} отсутствует, открыта папка: {fallback_dir}")
+        else:
+            self.log(f"[ОШИБКА] Файл и папка не найдены: {rel_path}")
+
+    def on_open_history_file_in_notepad(self, project_root: str, rel_path: str):
+        target = resolve_safe_target(project_root, rel_path)
+        if target is None:
+            self.log(f"[ОШИБКА] Небезопасный путь: {rel_path}")
+            return
+
+        if not target.exists() or not target.is_file():
+            self.log(f"[ОШИБКА] Файл не найден на диске: {rel_path}")
+            return
+
+        if hasattr(self, "load_path_into_notepad"):
+            self.load_path_into_notepad(target, switch_tab=True)
 
     def on_copy_history_error_report(self, entry: HistoryEntry):
         if not entry.error_report:

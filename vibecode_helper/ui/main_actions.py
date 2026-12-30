@@ -18,10 +18,33 @@ from .batch_paste import (
     build_failed_files_report,
     execute_batch_paste,
 )
+from .cursor_toast import show_cursor_toast, show_duplicate_confirm_toast
 
 
 def compute_clipboard_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8", errors="replace")).hexdigest()
+
+
+def buffer_contains_any_marker(app, normalized_clip: str) -> bool:
+    """Проверяет, есть ли в буфере валидные теги (одиночные или пакетные)."""
+    limit = getattr(app, "marker_search_lines", 20)
+    tag_prefix = getattr(app, "tag_prefix", DEFAULT_TAG_PREFIX)
+    if getattr(app, "is_batch_mode", False):
+        from ..file_ops import extract_tagged_operations_checked
+
+        corrupt_markers = getattr(app, "corrupt_markers", DEFAULT_CORRUPT_MARKERS)
+        ops, skipped = extract_tagged_operations_checked(
+            normalized_clip,
+            file_search_window=limit,
+            corrupt_markers=corrupt_markers,
+            tag_prefix=tag_prefix,
+        )
+        return bool(ops or skipped)
+
+    op, _ = extract_single_operation_from_marker(
+        normalized_clip, max_lines=limit, tag_prefix=tag_prefix
+    )
+    return op is not None
 
 
 def fill_path_from_clipboard(app):
@@ -46,7 +69,9 @@ def fill_path_from_clipboard(app):
         app.show_entry_hint("⚠ Нет пути в буфере")
 
 
-def execute_paste_code(app, silent_if_no_marker: bool = False) -> bool:
+def execute_paste_code(
+    app, silent_if_no_marker: bool = False, force_repeat: bool = False
+) -> bool:
     """
     Записывает текст или диффы из буфера обмена в целевой файл (или пакет файлов при режиме 📦).
     В режиме silent_if_no_marker (для авто-ловушки) тихо игнорирует буфер без тегов.
@@ -65,6 +90,22 @@ def execute_paste_code(app, silent_if_no_marker: bool = False) -> bool:
 
     normalized_clip = clipboard_content.replace("\r\n", "\n")
     clip_hash = compute_clipboard_hash(normalized_clip)
+
+    if (
+        not silent_if_no_marker
+        and not force_repeat
+        and clip_hash == getattr(app, "_last_clipboard_hash", None)
+        and buffer_contains_any_marker(app, normalized_clip)
+    ):
+        app.log("[INFO] Этот блок уже был применён ранее — запрос повторной вставки.")
+        show_duplicate_confirm_toast(
+            app,
+            on_confirm=lambda: execute_paste_code(
+                app, silent_if_no_marker=False, force_repeat=True
+            ),
+            is_batch=bool(getattr(app, "is_batch_mode", False)),
+        )
+        return False
 
     if getattr(app, "is_batch_mode", False):
         return execute_batch_paste(app, normalized_clip, clip_hash, silent_if_no_marker)
@@ -111,6 +152,7 @@ def execute_paste_code(app, silent_if_no_marker: bool = False) -> bool:
             error_report=build_failed_files_report([rel_path_str], saved_count=0),
         )
         app.render_history_list()
+        show_cursor_toast(app, f"Пропущен (обрыв чата): {rel_path_str}", level="error")
         return False
 
     if not parsed_op.is_diff and is_clipboard_just_path(parsed_op.full_content or "", rel_path_str):
@@ -140,6 +182,7 @@ def execute_paste_code(app, silent_if_no_marker: bool = False) -> bool:
         app.render_history_list()
         if hasattr(app, "pulse_paste_buttons"):
             app.pulse_paste_buttons()
+        show_cursor_toast(app, f"Сохранено: {rel_path_str}", level="success")
     else:
         app.history.record(
             action_type="FAILED",
@@ -150,6 +193,7 @@ def execute_paste_code(app, silent_if_no_marker: bool = False) -> bool:
             error_report=build_failed_files_report([rel_path_str], saved_count=0),
         )
         app.render_history_list()
+        show_cursor_toast(app, f"Ошибка вставки: {rel_path_str}", level="error")
 
     app.log(msg)
     return success
