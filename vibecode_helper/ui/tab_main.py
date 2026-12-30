@@ -36,7 +36,18 @@ class MainTabMixin:
                 row_idx=idx,
                 entry=entry,
                 on_revert=self.on_revert_history_entry,
+                on_toggle_expand=self.on_toggle_history_entry_expand,
+                on_revert_batch_item=self.on_revert_batch_item_entry,
             )
+
+    def on_toggle_history_entry_expand(self, entry: HistoryEntry):
+        entry.expanded = not entry.expanded
+        self.render_history_list()
+
+    def on_revert_batch_item_entry(self, entry: HistoryEntry, item_index: int):
+        ok, msg = self.history.revert_batch_item(entry, item_index)
+        self.log(msg)
+        self.render_history_list()
 
     def clear_history_list(self):
         if not self.history.entries:

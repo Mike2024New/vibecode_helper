@@ -15,3 +15,5 @@ presets.json
 release/
 logs/
 models/
+
+demo*.py

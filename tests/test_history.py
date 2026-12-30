@@ -7,7 +7,6 @@ def test_history_revert_created_updated_deleted(tmp_path: Path):
     root = str(tmp_path)
     history = HistoryManager(max_items=5)
 
-    # --- Сценарий 1: Создание файла и его откат (удаление) ---
     ok, msg, action, old_raw = write_code_to_file(root, "new_dir/test.txt", "version 1")
     entry_create = history.record(action, root, "new_dir/test.txt", old_raw, msg)
 
@@ -23,7 +22,6 @@ def test_history_revert_created_updated_deleted(tmp_path: Path):
     rev_again, _ = history.revert(entry_create)
     assert rev_again is False
 
-    # --- Сценарий 2: Обновление файла и возврат старой версии ---
     write_code_to_file(root, "config.ini", "debug=false")
     ok_u, msg_u, act_u, old_u = write_code_to_file(root, "config.ini", "debug=true")
     entry_update = history.record(act_u, root, "config.ini", old_u, msg_u)
@@ -32,7 +30,6 @@ def test_history_revert_created_updated_deleted(tmp_path: Path):
     history.revert(entry_update)
     assert (tmp_path / "config.ini").read_text(encoding="utf-8") == "debug=false"
 
-    # --- Сценарий 3: Удаление файла и его воскрешение ---
     ok_d, msg_d, old_d = delete_file_and_cleanup(root, tmp_path / "config.ini", "config.ini")
     entry_delete = history.record("DELETED", root, "config.ini", old_d, msg_d)
     assert not (tmp_path / "config.ini").exists()
@@ -42,15 +39,13 @@ def test_history_revert_created_updated_deleted(tmp_path: Path):
     assert (tmp_path / "config.ini").read_text(encoding="utf-8") == "debug=false"
 
 
-def test_history_revert_batch_cluster(tmp_path: Path):
+def test_history_revert_batch_cluster_and_individual_items(tmp_path: Path):
     root = str(tmp_path)
     history = HistoryManager(max_items=5)
 
-    # Существующий файл до пакета
     existing = tmp_path / "existing.py"
     existing.write_text("v1\n", encoding="utf-8")
 
-    # Записываем 2 файла пакетом (1 обновлён, 1 создан)
     _, _, act1, old1 = write_code_to_file(root, "existing.py", "v2\n")
     _, _, act2, old2 = write_code_to_file(root, "pkg/created.py", "new\n")
 
@@ -59,21 +54,40 @@ def test_history_revert_batch_cluster(tmp_path: Path):
         items=[
             BatchItemSnapshot(action_type=act1, rel_path="existing.py", old_bytes=old1),
             BatchItemSnapshot(action_type=act2, rel_path="pkg/created.py", old_bytes=old2),
+            BatchItemSnapshot(
+                action_type="FAILED",
+                rel_path="broken.py",
+                old_bytes=None,
+                reverted=True,
+                error_note="фрагмент search не найден",
+            ),
         ],
-        summary="Пакет из 2 файлов",
+        summary="Смешанный пакет",
     )
 
     assert batch_entry.action_type == "BATCH"
-    assert existing.read_text(encoding="utf-8") == "v2\n"
-    assert (tmp_path / "pkg" / "created.py").exists()
+    assert batch_entry.expanded is True
+    assert "⚠ 1 ош." in batch_entry.rel_path
 
-    # Откатываем весь пакет одним вызовом
-    rev_ok, rev_msg = history.revert(batch_entry)
-    assert rev_ok is True
-    assert "Восстановлено файлов: 2 из 2" in rev_msg
-    assert existing.read_text(encoding="utf-8") == "v1\n"
+    ok_item, _ = history.revert_batch_item(batch_entry, 1)
+    assert ok_item is True
+    assert batch_entry.batch_items[1].reverted is True
     assert not (tmp_path / "pkg" / "created.py").exists()
-    assert not (tmp_path / "pkg").exists()
+    assert existing.read_text(encoding="utf-8") == "v2\n"
+    assert batch_entry.reverted is False
+
+    ok_item2, _ = history.revert_batch_item(batch_entry, 0)
+    assert ok_item2 is True
+    assert existing.read_text(encoding="utf-8") == "v1\n"
+    assert batch_entry.reverted is True
+
+
+def test_history_failed_entry_cannot_be_reverted():
+    history = HistoryManager(max_items=5)
+    failed_entry = history.record("FAILED", "/tmp", "bad_file.py", None, "ошибка диффа")
+    assert failed_entry.reverted is True
+    ok, _ = history.revert(failed_entry)
+    assert ok is False
 
 
 def test_history_limit():
@@ -100,3 +114,4 @@ def test_history_clear():
     history.record("DELETED", "/tmp", "c.py", b"data", "msg3")
     assert len(history.entries) == 1
     assert history.entries[0].rel_path == "c.py"
+

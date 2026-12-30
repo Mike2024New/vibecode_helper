@@ -5,19 +5,19 @@ from loguru import logger
 from ..config import DEFAULT_CORRUPT_MARKERS
 from ..file_ops import (
     ParsedFileOperation,
-    apply_search_replace_to_file,
     clean_relative_path,
     contains_corrupt_marker,
     delete_file_and_cleanup,
     extract_single_operation_from_marker,
-    extract_tagged_operations_checked,
     is_clipboard_just_path,
     looks_like_file_path,
     resolve_safe_target,
-    write_code_to_file,
 )
-from ..history import BatchItemSnapshot
-from .corrupt_dialog import SkippedCorruptFilesDialog
+from .batch_paste import (
+    apply_parsed_operation,
+    execute_batch_paste,
+    show_skipped_corrupt_dialog,
+)
 
 
 def compute_clipboard_hash(text: str) -> str:
@@ -46,95 +46,6 @@ def fill_path_from_clipboard(app):
         app.show_entry_hint("⚠ Нет пути в буфере")
 
 
-def _show_skipped_corrupt_dialog(app, skipped_paths: list[str], saved_count: int):
-    if not skipped_paths:
-        return
-    dlg = SkippedCorruptFilesDialog(app, skipped_paths=skipped_paths, saved_count=saved_count)
-    app.wait_window(dlg)
-
-
-def _apply_parsed_operation(
-    project_root: str, op: ParsedFileOperation
-) -> tuple[bool, str, str, bytes | None]:
-    if op.is_diff:
-        return apply_search_replace_to_file(project_root, op.rel_path, op.patches)
-    return write_code_to_file(project_root, op.rel_path, op.full_content or "")
-
-
-def _execute_batch_paste(app, normalized_clip: str, silent_if_no_marker: bool) -> bool:
-    """Разбирает и записывает все неповреждённые завершённые блоки (полные и диффы) из буфера обмена."""
-    limit = getattr(app, "marker_search_lines", 20)
-    corrupt_markers = getattr(app, "corrupt_markers", DEFAULT_CORRUPT_MARKERS)
-
-    operations, skipped_paths = extract_tagged_operations_checked(
-        normalized_clip,
-        file_search_window=limit,
-        corrupt_markers=corrupt_markers,
-    )
-
-    if not operations and not skipped_paths:
-        if not silent_if_no_marker:
-            app.show_entry_hint("⚠ В буфере нет тегов старта/конца файла")
-            app.log(
-                "[ПРЕДУПРЕЖДЕНИЕ] Включён пакетный режим 📦, но в буфере не найдено ни одного "
-                "завершённого блока файла!"
-            )
-        return False
-
-    batch_snapshots: list[BatchItemSnapshot] = []
-    log_lines: list[str] = []
-    errors: list[str] = []
-
-    for op in operations:
-        success, msg, action_type, old_raw = _apply_parsed_operation(app.project_root, op)
-        if success:
-            batch_snapshots.append(
-                BatchItemSnapshot(
-                    action_type=action_type,
-                    rel_path=op.rel_path,
-                    old_bytes=old_raw,
-                )
-            )
-            log_lines.append(f"  • {msg} [чтение мульти 📦]")
-        else:
-            errors.append(f"  • {msg} [чтение мульти 📦]")
-
-    for bad_path in skipped_paths:
-        errors.append(f"  • [ПРОПУЩЕН ⚠] {bad_path} (обнаружен разрыв разметки чата)")
-        logger.warning(f"Пропущен повреждённый блок при пакетной вставке: {bad_path}")
-
-    app._last_clipboard_hash = compute_clipboard_hash(normalized_clip)
-    app.path_entry.delete(0, "end")
-    app.entry_hint_label.configure(text="")
-
-    auto_suffix = " [авто-ловушка ⚡]" if silent_if_no_marker else ""
-    if batch_snapshots:
-        header = f"[МУЛЬТИ-ВСТАВКА 📦] Обработано файлов: {len(batch_snapshots)}{auto_suffix}"
-        if skipped_paths:
-            header += f" | Пропущено битых: {len(skipped_paths)}"
-        full_log_msg = "\n".join([header] + log_lines + errors)
-
-        app.history.record_batch(
-            project_root=app.project_root,
-            items=batch_snapshots,
-            summary=header,
-        )
-        app.render_history_list()
-        if hasattr(app, "pulse_paste_buttons"):
-            app.pulse_paste_buttons()
-        app.log(full_log_msg)
-    else:
-        app.log(
-            "[ПРЕДУПРЕЖДЕНИЕ] Ни один файл не изменён:\n"
-            + "\n".join(errors)
-        )
-
-    if skipped_paths:
-        _show_skipped_corrupt_dialog(app, skipped_paths, saved_count=len(batch_snapshots))
-
-    return bool(batch_snapshots)
-
-
 def execute_paste_code(app, silent_if_no_marker: bool = False) -> bool:
     """
     Записывает текст или диффы из буфера обмена в целевой файл (или пакет файлов при режиме 📦).
@@ -153,9 +64,10 @@ def execute_paste_code(app, silent_if_no_marker: bool = False) -> bool:
         return False
 
     normalized_clip = clipboard_content.replace("\r\n", "\n")
+    clip_hash = compute_clipboard_hash(normalized_clip)
 
     if getattr(app, "is_batch_mode", False):
-        return _execute_batch_paste(app, normalized_clip, silent_if_no_marker)
+        return execute_batch_paste(app, normalized_clip, clip_hash, silent_if_no_marker)
 
     rel_path_str = "" if silent_if_no_marker else clean_relative_path(app.path_entry.get())
     from_marker = False
@@ -163,9 +75,7 @@ def execute_paste_code(app, silent_if_no_marker: bool = False) -> bool:
 
     if not rel_path_str:
         limit = getattr(app, "marker_search_lines", 20)
-        parsed_op, _ = extract_single_operation_from_marker(
-            normalized_clip, max_lines=limit
-        )
+        parsed_op, _ = extract_single_operation_from_marker(normalized_clip, max_lines=limit)
         if parsed_op is None:
             if not silent_if_no_marker:
                 app.show_entry_hint(f"⚠ Путь не указан (нет тегов в первых {limit} стр.)")
@@ -186,11 +96,18 @@ def execute_paste_code(app, silent_if_no_marker: bool = False) -> bool:
         else "\n".join(f"{p.search}\n{p.replace}" for p in parsed_op.patches)
     ) or ""
     if contains_corrupt_marker(raw_to_check, corrupt_markers):
-        app._last_clipboard_hash = compute_clipboard_hash(normalized_clip)
-        app.log(
-            f"[ПРЕДУПРЕЖДЕНИЕ] Файл {rel_path_str} пропущен — обнаружен разрыв разметки чата!"
+        app._last_clipboard_hash = clip_hash
+        err_msg = f"[ПРЕДУПРЕЖДЕНИЕ] Файл {rel_path_str} пропущен — обнаружен разрыв разметки чата!"
+        app.log(err_msg)
+        app.history.record(
+            action_type="FAILED",
+            project_root=app.project_root,
+            rel_path=rel_path_str,
+            old_bytes=None,
+            summary=err_msg,
         )
-        _show_skipped_corrupt_dialog(app, [rel_path_str], saved_count=0)
+        app.render_history_list()
+        show_skipped_corrupt_dialog(app, [rel_path_str], saved_count=0)
         return False
 
     if not parsed_op.is_diff and is_clipboard_just_path(parsed_op.full_content or "", rel_path_str):
@@ -199,9 +116,10 @@ def execute_paste_code(app, silent_if_no_marker: bool = False) -> bool:
             logger.warning(f"Попытка вставки пути вместо кода для файла: {rel_path_str}")
         return False
 
-    success, msg, action_type, old_raw = _apply_parsed_operation(app.project_root, parsed_op)
+    success, msg, action_type, old_raw = apply_parsed_operation(app.project_root, parsed_op)
+    app._last_clipboard_hash = clip_hash
+
     if success:
-        app._last_clipboard_hash = compute_clipboard_hash(normalized_clip)
         app.path_entry.delete(0, "end")
         app.entry_hint_label.configure(text="")
         if silent_if_no_marker:
@@ -219,6 +137,15 @@ def execute_paste_code(app, silent_if_no_marker: bool = False) -> bool:
         app.render_history_list()
         if hasattr(app, "pulse_paste_buttons"):
             app.pulse_paste_buttons()
+    else:
+        app.history.record(
+            action_type="FAILED",
+            project_root=app.project_root,
+            rel_path=rel_path_str,
+            old_bytes=None,
+            summary=msg,
+        )
+        app.render_history_list()
 
     app.log(msg)
     return success
