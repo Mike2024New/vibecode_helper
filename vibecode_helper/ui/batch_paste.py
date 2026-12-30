@@ -11,13 +11,37 @@ from ..history import BatchItemSnapshot
 from .cursor_toast import show_cursor_toast
 
 
-def build_failed_files_report(failed_paths: list[str], saved_count: int) -> str:
-    if not failed_paths:
+def _format_ai_action_hint(reason: str) -> str:
+    low = (reason or "").strip().lower()
+    if "обрыв" in low or "разметк" in low:
+        return "большой нужно поделить на подфайлы"
+    if "search" in low or "фрагмент" in low or "не найден" in low or "встречается" in low:
+        return "фрагмент search не найден пришли весь файл полностью"
+    return reason.strip() if reason.strip() else "ошибка при вставке"
+
+
+def build_failed_files_report(
+    failed_items: list[tuple[str, str]] | list[str], saved_count: int
+) -> str:
+    if not failed_items:
         return ""
-    files_lines = "\n".join(f"- {p}" for p in failed_paths)
-    if saved_count > 0:
-        return f"Удалось скопировать всё кроме файлов:\n{files_lines}"
-    return f"Не удалось скопировать файлы (перешли заново):\n{files_lines}"
+
+    formatted_lines: list[str] = []
+    for entry in failed_items:
+        if isinstance(entry, tuple):
+            rel_path, raw_reason = entry
+            hint = _format_ai_action_hint(raw_reason)
+            formatted_lines.append(f"- {rel_path}  - {hint}")
+        else:
+            formatted_lines.append(f"- {entry}")
+
+    files_lines = "\n".join(formatted_lines)
+    header = (
+        "Удалось скопировать всё кроме файлов:"
+        if saved_count > 0
+        else "Не удалось скопировать файлы:"
+    )
+    return f"{header}\n{files_lines}"
 
 
 def apply_parsed_operation(
@@ -120,9 +144,13 @@ def execute_batch_paste(
     app.entry_hint_label.configure(text="")
 
     auto_suffix = " [авто-ловушка ⚡]" if silent_if_no_marker else ""
-    failed_paths = [it.rel_path for it in batch_snapshots if it.action_type == "FAILED"]
-    total_failed = len(failed_paths)
-    error_report = build_failed_files_report(failed_paths, saved_count=saved_count)
+    failed_entries = [
+        (it.rel_path, it.error_note)
+        for it in batch_snapshots
+        if it.action_type == "FAILED"
+    ]
+    total_failed = len(failed_entries)
+    error_report = build_failed_files_report(failed_entries, saved_count=saved_count)
 
     if saved_count > 0:
         header = f"[МУЛЬТИ-ВСТАВКА 📦] Обработано файлов: {saved_count}{auto_suffix}"
@@ -145,6 +173,7 @@ def execute_batch_paste(
                 app,
                 f"Пакет: записано {saved_count} ф., ошибок: {total_failed}",
                 level="warning",
+                error_report=error_report,
             )
         else:
             show_cursor_toast(
@@ -166,6 +195,7 @@ def execute_batch_paste(
             app,
             f"Ошибка пакета: не применено файлов — {total_failed}",
             level="error",
+            error_report=error_report,
         )
 
     return saved_count > 0

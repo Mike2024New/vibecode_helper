@@ -57,7 +57,13 @@ class CursorToastNotification:
                 pass
             self._win = None
 
-    def show(self, message: str, level: str = "success", duration_ms: int = 4200):
+    def show(
+        self,
+        message: str,
+        level: str = "success",
+        duration_ms: int = 4200,
+        error_report: str = "",
+    ):
         if getattr(self.app, "_is_closing", False):
             return
         if not getattr(self.app, "cursor_toast_enabled", True):
@@ -117,6 +123,39 @@ class CursorToastNotification:
         )
         close_btn.pack(side="right", padx=(0, 8), pady=6)
 
+        hoverables = [tw, card, body_btn, close_btn]
+
+        if error_report:
+            copy_err_btn = ctk.CTkButton(
+                card,
+                text="📋 Ошибка",
+                width=82,
+                height=24,
+                font=("Arial", 11, "bold"),
+                fg_color="#212121",
+                hover_color="#000000",
+                border_width=1,
+                border_color="white",
+                text_color="white",
+            )
+
+            def _copy_error_and_close(btn=copy_err_btn):
+                try:
+                    self.app.clipboard_clear()
+                    self.app.clipboard_append(error_report)
+                    self.app.update()
+                    if hasattr(self.app, "log"):
+                        self.app.log("[INFO] Отчёт об ошибках скопирован из уведомления у курсора.")
+                except Exception:
+                    pass
+                if btn.winfo_exists():
+                    btn.configure(text="✔ Готово", fg_color="#2e7d32")
+                self.app.after(450, self.close)
+
+            copy_err_btn.configure(command=_copy_error_and_close)
+            copy_err_btn.pack(side="right", padx=(0, 4), pady=6)
+            hoverables.append(copy_err_btn)
+
         def on_toast_click(_event=None):
             self.close()
             bring_app_window_to_front(self.app)
@@ -134,7 +173,7 @@ class CursorToastNotification:
 
         for clickable in (card, body_btn):
             clickable.bind("<Button-1>", on_toast_click)
-        for hoverable in (tw, card, body_btn, close_btn):
+        for hoverable in hoverables:
             hoverable.bind("<Enter>", on_mouse_enter, add="+")
             hoverable.bind("<Leave>", on_mouse_leave, add="+")
 
@@ -285,7 +324,11 @@ def _get_or_create_toast_manager(app) -> CursorToastNotification:
 
 
 def show_cursor_toast(
-    app, message: str, level: str = "success", duration_ms: int | None = None
+    app,
+    message: str,
+    level: str = "success",
+    duration_ms: int | None = None,
+    error_report: str = "",
 ):
     """Удобная обёртка для показа всплывающего уведомления возле курсора."""
     if not getattr(app, "cursor_toast_enabled", True):
@@ -294,7 +337,10 @@ def show_cursor_toast(
         sec = max(1.0, min(15.0, float(getattr(app, "cursor_toast_seconds", 4.0))))
         duration_ms = int(round(sec * 1000))
     _get_or_create_toast_manager(app).show(
-        message=message, level=level, duration_ms=duration_ms
+        message=message,
+        level=level,
+        duration_ms=duration_ms,
+        error_report=error_report,
     )
 
 

@@ -156,7 +156,7 @@ def compute_presets_stats_async(
             for idx, text, color in results:
                 if idx < len(app.preset_stat_labels):
                     lbl = app.preset_stat_labels[idx]
-                    if lbl.winfo_exists():
+                    if lbl is not None and lbl.winfo_exists():
                         lbl.configure(text=text, text_color=color)
             if hasattr(app, "group_sum_label") and app.group_sum_label.winfo_exists():
                 app.group_sum_label.configure(text=group_summary, text_color=group_color)

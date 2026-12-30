@@ -134,10 +134,20 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         application.toggle_batch_mode()
         assert application.is_batch_mode is False
 
-        # 5. Проверяем групповой выбор плашек и окно точечных файлов на вкладке Контекст
+        # 5. Проверяем живой поиск шаблонов (с *), групповой выбор плашек и окно точечных файлов
         application.tabview.set(TAB_CONTEXT)
         application.update()
         assert len(application.presets) >= 2
+
+        application.preset_search_entry.insert(0, "*лог*")
+        application.on_preset_search_changed()
+        application.update()
+        assert application.preset_stat_labels[0] is None
+        assert application.preset_stat_labels[1] is not None
+
+        application.clear_preset_search()
+        application.update()
+        assert application.preset_stat_labels[0] is not None
 
         application.toggle_preset_selected(0, True)
         application.toggle_preset_selected(1, True)
@@ -145,6 +155,25 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
 
         assert application.group_copy_text_btn.cget("text") == "📋 Текст (2)"
         assert application.group_copy_file_btn.cget("text") == "📄 Файл (2)"
+        assert bool(application.save_group_tag_btn.winfo_ismapped()) is True
+
+        # Проверяем сохранение и применение тег-группы плашек
+        application.preset_groups = [
+            {
+                "name": "Базовая связка",
+                "preset_names": [
+                    application.presets[0]["name"],
+                    application.presets[1]["name"],
+                ],
+            }
+        ]
+        application.toggle_preset_selected(0, False)
+        application.toggle_preset_selected(1, False)
+        assert bool(application.save_group_tag_btn.winfo_ismapped()) is False
+
+        application.apply_preset_group_tag(0)
+        assert application.presets[0]["selected"] is True
+        assert application.presets[1]["selected"] is True
 
         application.copy_selected_group(as_file=False)
         application.update()
@@ -263,4 +292,6 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
     assert saved_data["hotkeys"]["toggle_batch"] == "F8"
     assert saved_data["presets"][0]["selected"] is True
     assert saved_data["presets"][1]["selected"] is True
+    assert len(saved_data["preset_groups"]) == 1
+    assert saved_data["preset_groups"][0]["name"] == "Базовая связка"
     assert not str(saved_data.get("window_geometry", "")).startswith("370x110")

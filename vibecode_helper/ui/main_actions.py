@@ -14,6 +14,7 @@ from ..file_ops import (
     resolve_safe_target,
 )
 from .batch_paste import (
+    _short_error_reason,
     apply_parsed_operation,
     build_failed_files_report,
     execute_batch_paste,
@@ -142,6 +143,9 @@ def execute_paste_code(
     if contains_corrupt_marker(raw_to_check, corrupt_markers):
         app._last_clipboard_hash = clip_hash
         err_msg = f"[ПРЕДУПРЕЖДЕНИЕ] Файл {rel_path_str} пропущен — обнаружен разрыв разметки чата!"
+        report = build_failed_files_report(
+            [(rel_path_str, "обрыв разметки чата")], saved_count=0
+        )
         app.log(err_msg)
         app.history.record(
             action_type="FAILED",
@@ -149,10 +153,15 @@ def execute_paste_code(
             rel_path=rel_path_str,
             old_bytes=None,
             summary=err_msg,
-            error_report=build_failed_files_report([rel_path_str], saved_count=0),
+            error_report=report,
         )
         app.render_history_list()
-        show_cursor_toast(app, f"Пропущен (обрыв чата): {rel_path_str}", level="error")
+        show_cursor_toast(
+            app,
+            f"Пропущен (обрыв чата): {rel_path_str}",
+            level="error",
+            error_report=report,
+        )
         return False
 
     if not parsed_op.is_diff and is_clipboard_just_path(parsed_op.full_content or "", rel_path_str):
@@ -184,16 +193,24 @@ def execute_paste_code(
             app.pulse_paste_buttons()
         show_cursor_toast(app, f"Сохранено: {rel_path_str}", level="success")
     else:
+        report = build_failed_files_report(
+            [(rel_path_str, _short_error_reason(msg))], saved_count=0
+        )
         app.history.record(
             action_type="FAILED",
             project_root=app.project_root,
             rel_path=rel_path_str,
             old_bytes=None,
             summary=msg,
-            error_report=build_failed_files_report([rel_path_str], saved_count=0),
+            error_report=report,
         )
         app.render_history_list()
-        show_cursor_toast(app, f"Ошибка вставки: {rel_path_str}", level="error")
+        show_cursor_toast(
+            app,
+            f"Ошибка вставки: {rel_path_str}",
+            level="error",
+            error_report=report,
+        )
 
     app.log(msg)
     return success

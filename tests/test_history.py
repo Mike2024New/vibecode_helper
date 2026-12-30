@@ -50,9 +50,16 @@ def test_history_revert_batch_cluster_and_error_report(tmp_path: Path):
     _, _, act1, old1 = write_code_to_file(root, "existing.py", "v2\n")
     _, _, act2, old2 = write_code_to_file(root, "pkg/created.py", "new\n")
 
-    report = build_failed_files_report(["broken.py"], saved_count=2)
+    report = build_failed_files_report(
+        [
+            ("file_1.py", "обрыв разметки чата"),
+            ("file_2.py", "фрагмент search не найден"),
+        ],
+        saved_count=2,
+    )
     assert "Удалось скопировать всё кроме файлов:" in report
-    assert "- broken.py" in report
+    assert "- file_1.py  - большой нужно поделить на подфайлы" in report
+    assert "- file_2.py  - фрагмент search не найден пришли весь файл полностью" in report
 
     batch_entry = history.record_batch(
         project_root=root,
