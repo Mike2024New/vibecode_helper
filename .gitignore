@@ -15,5 +15,7 @@ presets.json
 release/
 logs/
 models/
+VibeCodeHelper/
 
+demo/
 demo*.py

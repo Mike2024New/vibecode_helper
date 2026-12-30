@@ -1,8 +1,10 @@
+import re
 import sys
 import tomllib
 from pathlib import Path
 
 FALLBACK_VERSION = "1.5.0"
+DEFAULT_TAG_PREFIX = "VibeCodeHelper"
 
 DEFAULT_CORRUPT_MARKERS = [
     "Используйте код с осторожностью.",
@@ -66,36 +68,58 @@ DEFAULT_PRESETS = [
     },
 ]
 
-DEFAULT_PROMPTS = [
-    {
-        "id": "sys_file_marker",
-        "name": "Теги файлов и диффов + Markdown (системный)",
-        "text": (
-            "ОФОРМЛЕНИЕ КОДА В ОТВЕТЕ (ОБЯЗАТЕЛЬНО):\n"
-            "1. Всегда оборачивай каждый файл или блок изменений в стандартный Markdown-блок кода "
-            "(```python, ```ts, ```json и т.д.), чтобы в чате корректно работала кнопка копирования и не ломалась разметка.\n"
-            "2. Внутри Markdown-блока используй служебные теги в виде комментариев для языка файла.\n\n"
-            "РЕЖИМ А — ТОЧЕЧНЫЕ ПРАВКИ / ДИФФЫ (предпочтительно для существующих файлов, можно до 15 файлов за ответ):\n"
-            "Указывай только изменяемые фрагменты через парные блоки поиска и замены:\n"
-            "# <VibeCodeHelper.start>\n"
-            "# <VibeCodeHelper.file:путь/к/файлу>\n"
-            "# <VibeCodeHelper.search>\n"
-            "точный фрагмент старого кода с уникальным контекстом (2–5 строк)\n"
-            "# <VibeCodeHelper.replace>\n"
-            "новый вариант этого фрагмента\n"
-            "# <VibeCodeHelper.end_replace>\n"
-            "# <VibeCodeHelper.end>\n"
-            "(Внутри одного файла можно указать несколько блоков search/replace подряд; блок search должен однозначно встречаться в файле ровно 1 раз.)\n\n"
-            "РЕЖИМ Б — НОВЫЙ ФАЙЛ ИЛИ ПОЛНАЯ ПЕРЕЗАПИСЬ (для новых файлов или при изменении >60% файла, до 5 файлов за ответ):\n"
-            "# <VibeCodeHelper.start>\n"
-            "# <VibeCodeHelper.file:путь/к/файлу>\n"
-            "...полный код файла...\n"
-            "# <VibeCodeHelper.end>"
-        ),
-        "enabled": True,
-        "is_system": True,
-    }
-]
+
+def sanitize_tag_prefix(raw_prefix: str | None) -> str:
+    cleaned = re.sub(r"[^a-zA-Z0-9_-]", "", (raw_prefix or "").strip())
+    return cleaned or DEFAULT_TAG_PREFIX
+
+
+def build_system_prompt_text(tag_prefix: str = DEFAULT_TAG_PREFIX) -> str:
+    prefix = sanitize_tag_prefix(tag_prefix)
+    t_start = f"<{prefix}.start>"
+    t_file = f"<{prefix}.file:путь/к/файлу>"
+    t_search = f"<{prefix}.search>"
+    t_replace = f"<{prefix}.replace>"
+    t_end_replace = f"<{prefix}.end_replace>"
+    t_end = f"<{prefix}.end>"
+
+    return (
+        "ОФОРМЛЕНИЕ КОДА В ОТВЕТЕ (ОБЯЗАТЕЛЬНО):\n"
+        "1. Всегда оборачивай каждый файл или блок изменений в стандартный Markdown-блок кода "
+        "(```python, ```ts, ```json и т.д.), чтобы в чате корректно работала кнопка копирования и не ломалась разметка.\n"
+        "2. Внутри Markdown-блока используй служебные теги в виде комментариев для языка файла.\n\n"
+        "РЕЖИМ А — ТОЧЕЧНЫЕ ПРАВКИ / ДИФФЫ (предпочтительно для существующих файлов, можно до 15 файлов за ответ):\n"
+        "Указывай только изменяемые фрагменты через парные блоки поиска и замены:\n"
+        f"# {t_start}\n"
+        f"# {t_file}\n"
+        f"# {t_search}\n"
+        "точный фрагмент старого кода с уникальным контекстом (2–5 строк)\n"
+        f"# {t_replace}\n"
+        "новый вариант этого фрагмента\n"
+        f"# {t_end_replace}\n"
+        f"# {t_end}\n"
+        "(Внутри одного файла можно указать несколько блоков search/replace подряд; блок search должен однозначно встречаться в файле ровно 1 раз.)\n\n"
+        "РЕЖИМ Б — НОВЫЙ ФАЙЛ ИЛИ ПОЛНАЯ ПЕРЕЗАПИСЬ (для новых файлов или при изменении >60% файла, до 5 файлов за ответ):\n"
+        f"# {t_start}\n"
+        f"# {t_file}\n"
+        "...полный код файла...\n"
+        f"# {t_end}"
+    )
+
+
+def build_default_prompts(tag_prefix: str = DEFAULT_TAG_PREFIX) -> list[dict]:
+    return [
+        {
+            "id": "sys_file_marker",
+            "name": "Теги файлов и диффов + Markdown (системный)",
+            "text": build_system_prompt_text(tag_prefix),
+            "enabled": True,
+            "is_system": True,
+        }
+    ]
+
+
+DEFAULT_PROMPTS = build_default_prompts(DEFAULT_TAG_PREFIX)
 
 
 def is_frozen_exe() -> bool:

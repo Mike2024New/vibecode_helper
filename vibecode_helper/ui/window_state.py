@@ -8,8 +8,11 @@ from ..config import (
     DEFAULT_CORRUPT_MARKERS,
     DEFAULT_GLOBAL_EXCLUDES,
     DEFAULT_PRESETS,
-    DEFAULT_PROMPTS,
+    DEFAULT_TAG_PREFIX,
     FALLBACK_VERSION,
+    build_default_prompts,
+    build_system_prompt_text,
+    sanitize_tag_prefix,
 )
 from .hotkey_bindings import HotkeysBindingMixin
 from .hotkeys_dialog import DEFAULT_HOTKEYS
@@ -27,20 +30,22 @@ class WindowStateMixin(HotkeysBindingMixin):
         return merged
 
     def _ensure_system_prompts(self, loaded_prompts: list[dict]) -> list[dict]:
-        """Гарантирует наличие системных промптов и актуальность их текста, сохраняя флаг enabled."""
+        """Гарантирует наличие системных промптов и актуальность их текста с текущим tag_prefix."""
         result = [dict(p) for p in loaded_prompts]
-        sys_defaults = {item["id"]: item for item in DEFAULT_PROMPTS}
+        prefix = sanitize_tag_prefix(getattr(self, "tag_prefix", DEFAULT_TAG_PREFIX))
+        default_prompts = build_default_prompts(prefix)
+        sys_defaults = {item["id"]: item for item in default_prompts}
 
         for item in result:
             pid = item.get("id")
             if pid in sys_defaults:
                 default_item = sys_defaults[pid]
                 item["name"] = default_item["name"]
-                item["text"] = default_item["text"]
+                item["text"] = build_system_prompt_text(prefix)
                 item["is_system"] = True
 
         existing_ids = {p.get("id") for p in result if p.get("id")}
-        for sys_item in reversed(DEFAULT_PROMPTS):
+        for sys_item in reversed(default_prompts):
             if sys_item["id"] not in existing_ids:
                 result.insert(0, dict(sys_item))
         return result
@@ -48,6 +53,7 @@ class WindowStateMixin(HotkeysBindingMixin):
     def _serialize_config_payload(self) -> str:
         data = {
             "app_version": getattr(self, "app_version", FALLBACK_VERSION),
+            "tag_prefix": sanitize_tag_prefix(getattr(self, "tag_prefix", DEFAULT_TAG_PREFIX)),
             "presets": self.presets,
             "global_excludes": self.global_excludes,
             "corrupt_markers": getattr(
@@ -75,6 +81,7 @@ class WindowStateMixin(HotkeysBindingMixin):
             try:
                 raw_text = self.presets_file.read_text(encoding="utf-8")
                 data = json.loads(raw_text)
+                self.tag_prefix = sanitize_tag_prefix(data.get("tag_prefix", DEFAULT_TAG_PREFIX))
                 self.presets = data.get("presets", DEFAULT_PRESETS)
                 self.global_excludes = data.get("global_excludes", DEFAULT_GLOBAL_EXCLUDES)
                 self.corrupt_markers = list(
@@ -103,10 +110,11 @@ class WindowStateMixin(HotkeysBindingMixin):
                 return
             except Exception:
                 pass
+        self.tag_prefix = DEFAULT_TAG_PREFIX
         self.presets = [dict(p) for p in DEFAULT_PRESETS]
         self.global_excludes = list(DEFAULT_GLOBAL_EXCLUDES)
         self.corrupt_markers = list(DEFAULT_CORRUPT_MARKERS)
-        self.prompts = [dict(p) for p in DEFAULT_PROMPTS]
+        self.prompts = build_default_prompts(self.tag_prefix)
         self.include_prompts_in_context = False
         self.stt_model = "gigaam-v3-e2e-ctc"
         self.stt_prefer_int8 = True

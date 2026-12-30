@@ -25,6 +25,7 @@ class HistoryEntry:
     summary: str
     reverted: bool = False
     expanded: bool = False
+    error_report: str = ""
     batch_items: list[BatchItemSnapshot] = field(default_factory=list)
 
 
@@ -50,6 +51,7 @@ class HistoryManager:
         rel_path: str,
         old_bytes: bytes | None,
         summary: str,
+        error_report: str = "",
     ) -> HistoryEntry:
         entry = HistoryEntry(
             entry_id=f"{datetime.now().strftime('%H%M%S%f')}",
@@ -60,6 +62,7 @@ class HistoryManager:
             old_bytes=old_bytes,
             summary=summary,
             reverted=(action_type == "FAILED"),
+            error_report=error_report,
         )
         self._push(entry)
         return entry
@@ -69,6 +72,7 @@ class HistoryManager:
         project_root: str,
         items: list[BatchItemSnapshot],
         summary: str,
+        error_report: str = "",
     ) -> HistoryEntry:
         ok_count = sum(1 for it in items if it.action_type != "FAILED")
         fail_count = sum(1 for it in items if it.action_type == "FAILED")
@@ -90,6 +94,7 @@ class HistoryManager:
             summary=summary,
             reverted=(ok_count == 0),
             expanded=(fail_count > 0),
+            error_report=error_report,
             batch_items=list(items),
         )
         self._push(entry)
@@ -196,4 +201,3 @@ class HistoryManager:
         except Exception as e:
             logger.exception(f"Ошибка при откате {entry.rel_path}: {e}")
             return False, f"[ОШИБКА] Сбой при откате {entry.rel_path}: {e}"
-

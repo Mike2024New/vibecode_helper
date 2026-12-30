@@ -1,5 +1,6 @@
 import re
 import customtkinter as ctk
+from ..config import sanitize_tag_prefix
 from .hotkeys_dialog import DEFAULT_HOTKEYS, HotkeysDialog
 from .settings_widgets import build_settings_tab_layout
 
@@ -82,3 +83,23 @@ class SettingsTabMixin:
         self.corrupt_status_label.configure(text="✔ Сохранено")
         self.after(2500, lambda: self.corrupt_status_label.configure(text=""))
         self.log(f"[НАСТРОЙКИ] Обновлены стоп-фразы разрыва разметки ({len(items)} шт.)")
+
+    def save_tag_prefix_from_ui(self):
+        raw = self.tag_prefix_entry.get()
+        clean_prefix = sanitize_tag_prefix(raw)
+        self.tag_prefix = clean_prefix
+
+        self.tag_prefix_entry.delete(0, "end")
+        self.tag_prefix_entry.insert(0, clean_prefix)
+        self.tag_preview_label.configure(
+            text=f"Текущий формат: <{clean_prefix}.start> / <{clean_prefix}.file:...> / <{clean_prefix}.end>"
+        )
+
+        self.prompts = self._ensure_system_prompts(self.prompts)
+        self.save_presets_config(force=True)
+        if hasattr(self, "render_prompt_cards"):
+            self.render_prompt_cards()
+
+        self.tag_prefix_status_label.configure(text="✔ Обновлено")
+        self.after(2500, lambda: self.tag_prefix_status_label.configure(text=""))
+        self.log(f"[НАСТРОЙКИ] Установлен префикс тегов: <{clean_prefix}.*> (системный промпт обновлён)")

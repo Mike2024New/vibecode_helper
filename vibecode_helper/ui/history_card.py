@@ -34,6 +34,7 @@ def create_history_row(
     on_revert: Callable[[HistoryEntry], None],
     on_toggle_expand: Callable[[HistoryEntry], None] | None = None,
     on_revert_batch_item: Callable[[HistoryEntry, int], None] | None = None,
+    on_copy_error_report: Callable[[HistoryEntry], None] | None = None,
 ):
     """Создаёт компактную карточку операции (одиночной, ошибочной или раскрываемого пакета)."""
     badge_map = {
@@ -99,9 +100,12 @@ def create_history_row(
 
     title_box = ctk.CTkFrame(header_frame, fg_color="transparent")
     title_box.grid(row=0, column=2, padx=4, pady=4, sticky="ew")
-    title_box.grid_columnconfigure(1, weight=1)
+    if is_batch:
+        title_box.grid_columnconfigure(1, weight=1)
+    else:
+        title_box.grid_columnconfigure(0, weight=1)
 
-    display_path = short_path(entry.rel_path, limit=25)
+    display_path = short_path(entry.rel_path, limit=25) if is_batch else entry.rel_path
     lbl_color = (
         ("#b71c1c", "#fca5a5")
         if (is_failed or all_batch_failed)
@@ -112,9 +116,18 @@ def create_history_row(
         text=f"{display_path} ({entry.timestamp})",
         font=("Consolas", 11, "bold" if (is_batch or is_failed) else "normal"),
         text_color=lbl_color,
+        wraplength=0 if is_batch else 240,
+        justify="left",
         anchor="w",
     )
-    title_lbl.grid(row=0, column=0, sticky="w")
+    title_lbl.grid(row=0, column=0, sticky="w" if is_batch else "ew")
+
+    if not is_batch:
+        def _sync_single_title_wrap(event, lbl=title_lbl):
+            if lbl.winfo_exists():
+                lbl.configure(wraplength=max(120, event.width - 6))
+
+        title_box.bind("<Configure>", _sync_single_title_wrap, add="+")
 
     if is_batch and entry.batch_items:
         preview_str = build_batch_paths_preview(entry.batch_items, max_chars=26)
@@ -163,8 +176,45 @@ def create_history_row(
             text=status_text,
             font=("Consolas", 10, "bold"),
             text_color=("gray50", "gray50") if (entry.reverted and not is_failed) else status_color,
+            justify="left",
             anchor="w",
-        ).grid(row=0, column=1, padx=(6, 2), sticky="w")
+        ).grid(row=1, column=0, pady=(1, 0), sticky="w")
+
+    action_col = 3
+    if entry.error_report and on_copy_error_report is not None:
+        copy_err_btn = ctk.CTkButton(
+            header_frame,
+            text="📋",
+            width=30,
+            height=24,
+            font=("Arial", 12, "bold"),
+            fg_color="#d84315",
+            hover_color="#bf360c",
+            border_width=1,
+            border_color="#ffab91",
+            text_color="white",
+        )
+
+        def _handle_copy_err(e=entry, btn=copy_err_btn):
+            on_copy_error_report(e)
+            if btn.winfo_exists():
+                btn.configure(text="✔", fg_color="#2e7d32", border_color="#a5d6a7")
+                btn.after(
+                    1500,
+                    lambda: btn.configure(
+                        text="📋", fg_color="#d84315", border_color="#ffab91"
+                    )
+                    if btn.winfo_exists()
+                    else None,
+                )
+
+        copy_err_btn.configure(command=_handle_copy_err)
+        copy_err_btn.grid(row=0, column=action_col, padx=(4, 0), pady=4)
+        attach_tooltip(
+            copy_err_btn,
+            f"Скопировать список проблемных файлов для ИИ:\n\n{entry.error_report}",
+        )
+        action_col += 1
 
     if is_failed or all_batch_failed:
         ctk.CTkButton(
@@ -176,7 +226,7 @@ def create_history_row(
             fg_color=("#ffcdd2", "#5c1a1a"),
             text_color=("#b71c1c", "#fca5a5"),
             state="disabled",
-        ).grid(row=0, column=3, padx=(4, 6), pady=4)
+        ).grid(row=0, column=action_col, padx=(4, 6), pady=4)
     elif entry.reverted:
         ctk.CTkButton(
             header_frame,
@@ -187,7 +237,7 @@ def create_history_row(
             fg_color=("gray75", "#383838"),
             text_color=("gray40", "gray60"),
             state="disabled",
-        ).grid(row=0, column=3, padx=(4, 6), pady=4)
+        ).grid(row=0, column=action_col, padx=(4, 6), pady=4)
     else:
         ctk.CTkButton(
             header_frame,
@@ -199,7 +249,7 @@ def create_history_row(
             hover_color="#4a148c" if is_batch else "#bf360c",
             text_color="white",
             command=lambda e=entry: on_revert(e),
-        ).grid(row=0, column=3, padx=(4, 6), pady=4)
+        ).grid(row=0, column=action_col, padx=(4, 6), pady=4)
 
     if is_batch and entry.expanded and entry.batch_items and on_revert_batch_item is not None:
         children_box = ctk.CTkFrame(row_card, fg_color="transparent")

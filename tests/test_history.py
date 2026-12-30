@@ -1,6 +1,7 @@
 from pathlib import Path
 from vibecode_helper.file_ops import delete_file_and_cleanup, write_code_to_file
 from vibecode_helper.history import BatchItemSnapshot, HistoryManager
+from vibecode_helper.ui.batch_paste import build_failed_files_report
 
 
 def test_history_revert_created_updated_deleted(tmp_path: Path):
@@ -39,7 +40,7 @@ def test_history_revert_created_updated_deleted(tmp_path: Path):
     assert (tmp_path / "config.ini").read_text(encoding="utf-8") == "debug=false"
 
 
-def test_history_revert_batch_cluster_and_individual_items(tmp_path: Path):
+def test_history_revert_batch_cluster_and_error_report(tmp_path: Path):
     root = str(tmp_path)
     history = HistoryManager(max_items=5)
 
@@ -48,6 +49,10 @@ def test_history_revert_batch_cluster_and_individual_items(tmp_path: Path):
 
     _, _, act1, old1 = write_code_to_file(root, "existing.py", "v2\n")
     _, _, act2, old2 = write_code_to_file(root, "pkg/created.py", "new\n")
+
+    report = build_failed_files_report(["broken.py"], saved_count=2)
+    assert "Удалось скопировать всё кроме файлов:" in report
+    assert "- broken.py" in report
 
     batch_entry = history.record_batch(
         project_root=root,
@@ -63,11 +68,13 @@ def test_history_revert_batch_cluster_and_individual_items(tmp_path: Path):
             ),
         ],
         summary="Смешанный пакет",
+        error_report=report,
     )
 
     assert batch_entry.action_type == "BATCH"
     assert batch_entry.expanded is True
     assert "⚠ 1 ош." in batch_entry.rel_path
+    assert batch_entry.error_report == report
 
     ok_item, _ = history.revert_batch_item(batch_entry, 1)
     assert ok_item is True
@@ -84,8 +91,12 @@ def test_history_revert_batch_cluster_and_individual_items(tmp_path: Path):
 
 def test_history_failed_entry_cannot_be_reverted():
     history = HistoryManager(max_items=5)
-    failed_entry = history.record("FAILED", "/tmp", "bad_file.py", None, "ошибка диффа")
+    report = build_failed_files_report(["bad_file.py"], saved_count=0)
+    failed_entry = history.record(
+        "FAILED", "/tmp", "bad_file.py", None, "ошибка диффа", error_report=report
+    )
     assert failed_entry.reverted is True
+    assert failed_entry.error_report == report
     ok, _ = history.revert(failed_entry)
     assert ok is False
 
@@ -114,4 +125,3 @@ def test_history_clear():
     history.record("DELETED", "/tmp", "c.py", b"data", "msg3")
     assert len(history.entries) == 1
     assert history.entries[0].rel_path == "c.py"
-

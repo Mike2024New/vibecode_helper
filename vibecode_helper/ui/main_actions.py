@@ -2,7 +2,7 @@ import hashlib
 from tkinter import messagebox
 from loguru import logger
 
-from ..config import DEFAULT_CORRUPT_MARKERS
+from ..config import DEFAULT_CORRUPT_MARKERS, DEFAULT_TAG_PREFIX
 from ..file_ops import (
     ParsedFileOperation,
     clean_relative_path,
@@ -15,8 +15,8 @@ from ..file_ops import (
 )
 from .batch_paste import (
     apply_parsed_operation,
+    build_failed_files_report,
     execute_batch_paste,
-    show_skipped_corrupt_dialog,
 )
 
 
@@ -75,7 +75,10 @@ def execute_paste_code(app, silent_if_no_marker: bool = False) -> bool:
 
     if not rel_path_str:
         limit = getattr(app, "marker_search_lines", 20)
-        parsed_op, _ = extract_single_operation_from_marker(normalized_clip, max_lines=limit)
+        tag_prefix = getattr(app, "tag_prefix", DEFAULT_TAG_PREFIX)
+        parsed_op, _ = extract_single_operation_from_marker(
+            normalized_clip, max_lines=limit, tag_prefix=tag_prefix
+        )
         if parsed_op is None:
             if not silent_if_no_marker:
                 app.show_entry_hint(f"⚠ Путь не указан (нет тегов в первых {limit} стр.)")
@@ -105,9 +108,9 @@ def execute_paste_code(app, silent_if_no_marker: bool = False) -> bool:
             rel_path=rel_path_str,
             old_bytes=None,
             summary=err_msg,
+            error_report=build_failed_files_report([rel_path_str], saved_count=0),
         )
         app.render_history_list()
-        show_skipped_corrupt_dialog(app, [rel_path_str], saved_count=0)
         return False
 
     if not parsed_op.is_diff and is_clipboard_just_path(parsed_op.full_content or "", rel_path_str):
@@ -144,6 +147,7 @@ def execute_paste_code(app, silent_if_no_marker: bool = False) -> bool:
             rel_path=rel_path_str,
             old_bytes=None,
             summary=msg,
+            error_report=build_failed_files_report([rel_path_str], saved_count=0),
         )
         app.render_history_list()
 

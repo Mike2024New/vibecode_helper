@@ -1,6 +1,6 @@
 from loguru import logger
 
-from ..config import DEFAULT_CORRUPT_MARKERS
+from ..config import DEFAULT_CORRUPT_MARKERS, DEFAULT_TAG_PREFIX
 from ..file_ops import (
     ParsedFileOperation,
     apply_search_replace_to_file,
@@ -8,14 +8,15 @@ from ..file_ops import (
     write_code_to_file,
 )
 from ..history import BatchItemSnapshot
-from .corrupt_dialog import SkippedCorruptFilesDialog
 
 
-def show_skipped_corrupt_dialog(app, skipped_paths: list[str], saved_count: int):
-    if not skipped_paths:
-        return
-    dlg = SkippedCorruptFilesDialog(app, skipped_paths=skipped_paths, saved_count=saved_count)
-    app.wait_window(dlg)
+def build_failed_files_report(failed_paths: list[str], saved_count: int) -> str:
+    if not failed_paths:
+        return ""
+    files_lines = "\n".join(f"- {p}" for p in failed_paths)
+    if saved_count > 0:
+        return f"Удалось скопировать всё кроме файлов:\n{files_lines}"
+    return f"Не удалось скопировать файлы (перешли заново):\n{files_lines}"
 
 
 def apply_parsed_operation(
@@ -45,11 +46,13 @@ def execute_batch_paste(
     """Разбирает и записывает все завершённые блоки (полные и диффы), фиксируя ошибки в дереве пакета."""
     limit = getattr(app, "marker_search_lines", 20)
     corrupt_markers = getattr(app, "corrupt_markers", DEFAULT_CORRUPT_MARKERS)
+    tag_prefix = getattr(app, "tag_prefix", DEFAULT_TAG_PREFIX)
 
     operations, skipped_paths = extract_tagged_operations_checked(
         normalized_clip,
         file_search_window=limit,
         corrupt_markers=corrupt_markers,
+        tag_prefix=tag_prefix,
     )
 
     if not operations and not skipped_paths:
@@ -116,7 +119,9 @@ def execute_batch_paste(
     app.entry_hint_label.configure(text="")
 
     auto_suffix = " [авто-ловушка ⚡]" if silent_if_no_marker else ""
-    total_failed = len(batch_snapshots) - saved_count
+    failed_paths = [it.rel_path for it in batch_snapshots if it.action_type == "FAILED"]
+    total_failed = len(failed_paths)
+    error_report = build_failed_files_report(failed_paths, saved_count=saved_count)
 
     if saved_count > 0:
         header = f"[МУЛЬТИ-ВСТАВКА 📦] Обработано файлов: {saved_count}{auto_suffix}"
@@ -128,6 +133,7 @@ def execute_batch_paste(
             project_root=app.project_root,
             items=batch_snapshots,
             summary=header,
+            error_report=error_report,
         )
         app.render_history_list()
         if hasattr(app, "pulse_paste_buttons"):
@@ -139,11 +145,9 @@ def execute_batch_paste(
             project_root=app.project_root,
             items=batch_snapshots,
             summary=header,
+            error_report=error_report,
         )
         app.render_history_list()
         app.log(header + "\n" + "\n".join(errors))
-
-    if skipped_paths:
-        show_skipped_corrupt_dialog(app, skipped_paths, saved_count=saved_count)
 
     return saved_count > 0

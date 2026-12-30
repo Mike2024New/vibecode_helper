@@ -47,8 +47,9 @@ def test_default_system_prompt_structure():
     assert "Markdown" in sys_prompt["text"]
 
 
-def test_ensure_system_prompts_restores_missing_and_updates_text():
+def test_ensure_system_prompts_restores_missing_and_updates_custom_prefix():
     state = _DummyState()
+    state.tag_prefix = "VibeCodeHelper"
 
     custom_only = [
         {"name": "Мой промпт", "text": "Пиши тесты", "enabled": True, "is_system": False}
@@ -59,11 +60,13 @@ def test_ensure_system_prompts_restores_missing_and_updates_text():
     assert restored[0]["is_system"] is True
     assert restored[1]["name"] == "Мой промпт"
 
+    # Проверяем смену префикса тегов на кастомный (для self-hosting)
+    state.tag_prefix = "SelfPatch"
     outdated_sys = [
         {
             "id": "sys_file_marker",
             "name": "Старое название",
-            "text": "Старый текст ~VibeCodeHelper.file:...~",
+            "text": "Старый текст",
             "enabled": False,
             "is_system": True,
         }
@@ -71,5 +74,8 @@ def test_ensure_system_prompts_restores_missing_and_updates_text():
     preserved = state._ensure_system_prompts(outdated_sys)
     assert len(preserved) == 1
     assert preserved[0]["enabled"] is False
-    assert "<VibeCodeHelper.search>" in preserved[0]["text"]
-    assert "<VibeCodeHelper.end>" in preserved[0]["text"]
+    assert "<SelfPatch.start>" in preserved[0]["text"]
+    assert "<SelfPatch.file:" in preserved[0]["text"]
+    assert "<SelfPatch.search>" in preserved[0]["text"]
+    assert "<SelfPatch.end>" in preserved[0]["text"]
+    assert "<VibeCodeHelper.start>" not in preserved[0]["text"]

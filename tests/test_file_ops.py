@@ -1,11 +1,10 @@
-# <VibeCodeHelper.start>
-# <VibeCodeHelper.file:tests/test_file_ops.py>
 from pathlib import Path
 from vibecode_helper.file_ops import (
     clean_relative_path,
     delete_file_and_cleanup,
     extract_all_tagged_blocks,
     extract_path_from_code_marker,
+    extract_single_operation_from_marker,
     extract_tagged_blocks_checked,
     is_clipboard_just_path,
     looks_like_file_path,
@@ -82,28 +81,26 @@ def test_extract_all_tagged_blocks_multi_file():
     assert blocks[1] == ("frontend/main.ts", "console.log('frontend');\n")
 
 
-def test_self_hosting_tags_inside_string_literals_do_not_split_blocks():
-    """Упоминания тегов внутри строковых литералов кода не должны преждевременно обрывать блок."""
-    self_code_batch = (
-        "# <VibeCodeHelper.start>\n"
-        "# <VibeCodeHelper.file:vibecode_helper/parser_demo.py>\n"
-        'TAG_S = "<VibeCodeHelper.start>"\n'
-        'TAG_F = "<VibeCodeHelper.file:demo.py>"\n'
-        'TAG_E = "<VibeCodeHelper.end>"\n'
-        'EXAMPLE = "# <VibeCodeHelper.end>\\n"\n'
-        "def check(line: str) -> bool:\n"
-        '    return "<VibeCodeHelper.end>" in line\n'
-        "# <VibeCodeHelper.end>\n"
-        "# <VibeCodeHelper.start>\n"
-        "# <VibeCodeHelper.file:vibecode_helper/second.py>\n"
-        "VALUE = 123\n"
-        "# <VibeCodeHelper.end>\n"
+def test_custom_tag_prefix_extraction_for_self_hosting():
+    """Парсер с кастомным tag_prefix корректно извлекает код, даже если внутри есть стандартные теги."""
+    custom_batch = (
+        "# <SelfPatch.start>\n"
+        "# <SelfPatch.file:vibecode_helper/demo.py>\n"
+        'SAMPLE = "# <VibeCodeHelper.start>\\n# <VibeCodeHelper.end>"\n'
+        "# <SelfPatch.end>\n"
     )
-    blocks = extract_all_tagged_blocks(self_code_batch, file_search_window=20)
-    assert len(blocks) == 2
-    assert blocks[0][0] == "vibecode_helper/parser_demo.py"
-    assert 'return "<VibeCodeHelper.end>" in line\n' in blocks[0][1]
-    assert blocks[1] == ("vibecode_helper/second.py", "VALUE = 123\n")
+    blocks = extract_all_tagged_blocks(
+        custom_batch, file_search_window=20, tag_prefix="SelfPatch"
+    )
+    assert len(blocks) == 1
+    assert blocks[0][0] == "vibecode_helper/demo.py"
+    assert "<VibeCodeHelper.start>" in blocks[0][1]
+
+    op, _ = extract_single_operation_from_marker(
+        custom_batch, max_lines=20, tag_prefix="SelfPatch"
+    )
+    assert op is not None
+    assert op.rel_path == "vibecode_helper/demo.py"
 
 
 def test_extract_tagged_blocks_checked_filters_corrupted():
@@ -203,4 +200,3 @@ def test_write_and_delete_file_with_cleanup(tmp_path: Path):
     assert deleted_bytes == "print('Мир')\n".encode("utf-8")
     assert not created_file.exists()
     assert not (tmp_path / "a").exists()
-# <VibeCodeHelper.end>

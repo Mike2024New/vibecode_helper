@@ -38,7 +38,16 @@ class MainTabMixin:
                 on_revert=self.on_revert_history_entry,
                 on_toggle_expand=self.on_toggle_history_entry_expand,
                 on_revert_batch_item=self.on_revert_batch_item_entry,
+                on_copy_error_report=self.on_copy_history_error_report,
             )
+
+    def on_copy_history_error_report(self, entry: HistoryEntry):
+        if not entry.error_report:
+            return
+        self.clipboard_clear()
+        self.clipboard_append(entry.error_report)
+        self.update()
+        self.log("[INFO] Отчёт об ошибках скопирован в буфер для отправки ИИ.")
 
     def on_toggle_history_entry_expand(self, entry: HistoryEntry):
         entry.expanded = not entry.expanded

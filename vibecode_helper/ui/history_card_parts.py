@@ -102,29 +102,39 @@ def render_batch_child_row(
     ).grid(row=0, column=0, padx=(6, 2), pady=3)
 
     info_box = ctk.CTkFrame(child_row, fg_color="transparent")
-    info_box.grid(row=0, column=1, padx=4, pady=3, sticky="ew")
-    info_box.grid_columnconfigure(1, weight=1)
+    info_box.grid(row=0, column=1, padx=4, pady=4, sticky="ew")
+    info_box.grid_columnconfigure(0, weight=1)
 
     lbl_color = (
         ("#b71c1c", "#fca5a5")
         if is_failed
         else (("gray55", "gray50") if item.reverted else ("gray15", "gray88"))
     )
-    ctk.CTkLabel(
+    path_lbl = ctk.CTkLabel(
         info_box,
-        text=short_path(item.rel_path, limit=24),
+        text=item.rel_path,
         font=("Consolas", 11),
         text_color=lbl_color,
+        wraplength=230,
+        justify="left",
         anchor="w",
-    ).grid(row=0, column=0, sticky="w")
+    )
+    path_lbl.grid(row=0, column=0, sticky="ew")
+
+    def _sync_path_wrap(event, lbl=path_lbl):
+        if lbl.winfo_exists():
+            lbl.configure(wraplength=max(120, event.width - 6))
+
+    info_box.bind("<Configure>", _sync_path_wrap, add="+")
 
     ctk.CTkLabel(
         info_box,
         text=status_label,
         font=("Consolas", 10, "bold"),
         text_color=("gray50", "gray50") if (item.reverted and not is_failed) else status_color,
+        justify="left",
         anchor="w",
-    ).grid(row=0, column=1, padx=(6, 2), sticky="w")
+    ).grid(row=1, column=0, pady=(1, 0), sticky="w")
 
     if is_failed:
         ctk.CTkButton(
