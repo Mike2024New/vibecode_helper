@@ -26,6 +26,7 @@ from .hotkey_bindings import (
     TAB_NOTEPAD,
     TAB_PROMPTS,
     TAB_SETTINGS,
+    TAB_TESTS,
     TAB_TOKENS,
 )
 from .mini_bar import build_mini_mode_frame
@@ -35,6 +36,7 @@ from .tab_main import MainTabMixin
 from .tab_notepad import NotepadTabMixin
 from .tab_prompts import PromptsTabMixin
 from .tab_settings import SettingsTabMixin
+from .tab_tests import TestsTabMixin
 from .tab_tokens import TokensTabMixin
 from .window_modes import WindowModesMixin
 from .window_state import WindowStateMixin
@@ -53,6 +55,7 @@ class CodePasterApp(
     PromptsTabMixin,
     TokensTabMixin,
     NotepadTabMixin,
+    TestsTabMixin,
     SettingsTabMixin,
 ):
     def __init__(self):
@@ -160,6 +163,7 @@ class CodePasterApp(
         self.tab_prompts = self.tabview.add(TAB_PROMPTS)
         self.tab_tokens = self.tabview.add(TAB_TOKENS)
         self.tab_notepad = self.tabview.add(TAB_NOTEPAD)
+        self.tab_tests = self.tabview.add(TAB_TESTS)
         self.tab_settings = self.tabview.add(TAB_SETTINGS)
 
         self.build_main_tab()
@@ -167,6 +171,7 @@ class CodePasterApp(
         self.build_prompts_tab()
         self.build_tokens_tab()
         self.build_notepad_tab()
+        self.build_tests_tab()
         self.build_settings_tab()
 
         self.mini_frame = build_mini_mode_frame(self)
@@ -217,6 +222,8 @@ class CodePasterApp(
             self.history.clear()
             self.render_history_list()
             self.refresh_all_presets_stats(debounced=False)
+            if hasattr(self, "refresh_detected_test_command"):
+                self.refresh_detected_test_command()
             self.log(f"[INFO] Рабочая папка изменена: {self.project_root}")
             logger.info(f"Смена рабочей директории (в рамках сессии): {self.project_root}")
 

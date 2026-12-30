@@ -5,7 +5,8 @@ TAB_CONTEXT = "² 📦 Контекст"
 TAB_PROMPTS = "³ 💬 Промпты"
 TAB_TOKENS = "⁴ 📊 Токены"
 TAB_NOTEPAD = "⁵ 📝 Блокнот"
-TAB_SETTINGS = "⁶ ⚙ Настройки"
+TAB_TESTS = "⁶ 🧪 Тесты"
+TAB_SETTINGS = "⁷ ⚙ Настройки"
 
 MAIN_TABS: tuple[str, ...] = (
     TAB_MAIN,
@@ -13,6 +14,7 @@ MAIN_TABS: tuple[str, ...] = (
     TAB_PROMPTS,
     TAB_TOKENS,
     TAB_NOTEPAD,
+    TAB_TESTS,
     TAB_SETTINGS,
 )
 
@@ -23,12 +25,14 @@ _DIGIT_KEYCODES: dict[int, int] = {
     52: 3,  # '4'
     53: 4,  # '5'
     54: 5,  # '6'
+    55: 6,  # '7'
     97: 0,  # Numpad 1
     98: 1,  # Numpad 2
     99: 2,  # Numpad 3
     100: 3,  # Numpad 4
     101: 4,  # Numpad 5
     102: 5,  # Numpad 6
+    103: 6,  # Numpad 7
 }
 
 
@@ -158,7 +162,7 @@ class HotkeysBindingMixin:
                     self.toggle_pin()
                 return "break"
 
-            # 3. Быстрое переключение вкладок: Ctrl+1 .. Ctrl+6
+            # 3. Быстрое переключение вкладок: Ctrl+1 .. Ctrl+7
             ctrl_down = bool(event.state & 0x4)
             shift_down = bool(event.state & 0x1)
             alt_down = bool(event.state & 0x20000)
@@ -166,7 +170,7 @@ class HotkeysBindingMixin:
                 code = int(getattr(event, "keycode", 0))
                 sym = str(getattr(event, "keysym", ""))
                 tab_idx = _DIGIT_KEYCODES.get(code)
-                if tab_idx is None and sym in ("1", "2", "3", "4", "5", "6"):
+                if tab_idx is None and sym in ("1", "2", "3", "4", "5", "6", "7"):
                     tab_idx = int(sym) - 1
                 if tab_idx is not None:
                     self.switch_to_tab_index(tab_idx)
@@ -195,7 +199,7 @@ class HotkeysBindingMixin:
                 self.after_cancel(self._ptt_release_after_id)
             self._ptt_release_after_id = self.after(70, self._finalize_ptt_release)
 
-        for idx, digit in enumerate(("1", "2", "3", "4", "5", "6")):
+        for idx, digit in enumerate(("1", "2", "3", "4", "5", "6", "7")):
             self.bind_all(
                 f"<Control-Key-{digit}>",
                 lambda _e, i=idx: (self.switch_to_tab_index(i), "break")[1],
