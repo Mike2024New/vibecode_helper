@@ -40,13 +40,16 @@ def test_default_system_prompt_structure():
     assert sys_prompt["enabled"] is True
     assert "<VibeCodeHelper.start>" in sys_prompt["text"]
     assert "<VibeCodeHelper.file:" in sys_prompt["text"]
+    assert "<VibeCodeHelper.search>" in sys_prompt["text"]
+    assert "<VibeCodeHelper.replace>" in sys_prompt["text"]
+    assert "<VibeCodeHelper.end_replace>" in sys_prompt["text"]
     assert "<VibeCodeHelper.end>" in sys_prompt["text"]
+    assert "Markdown" in sys_prompt["text"]
 
 
 def test_ensure_system_prompts_restores_missing_and_updates_text():
     state = _DummyState()
 
-    # 1. Если в конфиге остались только пользовательские промпты — системный восстановится в начало
     custom_only = [
         {"name": "Мой промпт", "text": "Пиши тесты", "enabled": True, "is_system": False}
     ]
@@ -56,8 +59,6 @@ def test_ensure_system_prompts_restores_missing_and_updates_text():
     assert restored[0]["is_system"] is True
     assert restored[1]["name"] == "Мой промпт"
 
-    # 2. Если в старом presets.json был старый текст системного промпта и enabled=False —
-    # текст обновится до актуального с тегами, а флаг enabled=False сохранится
     outdated_sys = [
         {
             "id": "sys_file_marker",
@@ -70,5 +71,5 @@ def test_ensure_system_prompts_restores_missing_and_updates_text():
     preserved = state._ensure_system_prompts(outdated_sys)
     assert len(preserved) == 1
     assert preserved[0]["enabled"] is False
-    assert "<VibeCodeHelper.start>" in preserved[0]["text"]
+    assert "<VibeCodeHelper.search>" in preserved[0]["text"]
     assert "<VibeCodeHelper.end>" in preserved[0]["text"]

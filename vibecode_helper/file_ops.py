@@ -1,25 +1,35 @@
 from pathlib import Path
 from loguru import logger
 
+from .diff_applier import apply_patches_to_target_file
 from .marker_parser import (
+    ParsedFileOperation,
+    SearchReplacePatch,
     clean_relative_path,
     contains_corrupt_marker,
     extract_all_tagged_blocks,
     extract_path_from_code_marker,
+    extract_single_operation_from_marker,
     extract_tagged_blocks_checked,
+    extract_tagged_operations_checked,
     looks_like_file_path,
 )
 
 __all__ = [
+    "ParsedFileOperation",
+    "SearchReplacePatch",
     "clean_relative_path",
     "contains_corrupt_marker",
     "looks_like_file_path",
     "extract_path_from_code_marker",
+    "extract_single_operation_from_marker",
     "extract_all_tagged_blocks",
     "extract_tagged_blocks_checked",
+    "extract_tagged_operations_checked",
     "is_clipboard_just_path",
     "resolve_safe_target",
     "write_code_to_file",
+    "apply_search_replace_to_file",
     "delete_file_and_cleanup",
 ]
 
@@ -49,10 +59,7 @@ def resolve_safe_target(project_root: str, rel_path_str: str) -> Path | None:
 def write_code_to_file(
     project_root: str, rel_path_str: str, content: str
 ) -> tuple[bool, str, str, bytes | None]:
-    """
-    Записывает текст в файл.
-    Возвращает: (успех, сообщение_для_лога, тип_действия, старые_байты_или_None).
-    """
+    """Записывает текст в файл. Возвращает: (успех, сообщение, тип_действия, старые_байты)."""
     target_file = resolve_safe_target(project_root, rel_path_str)
     if not target_file:
         logger.error(f"Блокировка выхода за пределы корня: {rel_path_str}")
@@ -97,13 +104,24 @@ def write_code_to_file(
         return False, f"[ОШИБКА] Не удалось записать файл: {e}", "", None
 
 
+def apply_search_replace_to_file(
+    project_root: str,
+    rel_path_str: str,
+    patches: tuple[SearchReplacePatch, ...] | list[SearchReplacePatch],
+) -> tuple[bool, str, str, bytes | None]:
+    """Проверяет безопасность пути и атомарно применяет Search/Replace правки к файлу."""
+    target_file = resolve_safe_target(project_root, rel_path_str)
+    if not target_file:
+        logger.error(f"Блокировка выхода за пределы корня при diff: {rel_path_str}")
+        return False, "[ОШИБКА] Путь выходит за пределы папки проекта!", "", None
+
+    return apply_patches_to_target_file(target_file, rel_path_str, patches)
+
+
 def delete_file_and_cleanup(
     project_root: str, target_file: Path, rel_path_str: str
 ) -> tuple[bool, str, bytes | None]:
-    """
-    Удаляет файл и пустые родительские директории.
-    Возвращает: (успех, сообщение_для_лога, старые_байты).
-    """
+    """Удаляет файл и пустые родительские директории."""
     try:
         old_raw = target_file.read_bytes()
         old_bytes_len = len(old_raw)

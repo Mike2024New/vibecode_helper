@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 import re
 from pathlib import Path
 
@@ -5,6 +6,9 @@ LEGACY_MARKER_REGEX = re.compile(r"~VibeCodeH[ae]lper\.file:([^~\r\n]+)~", re.IG
 TAG_START_REGEX = re.compile(r"<VibeCodeH[ae]lper\.start>", re.IGNORECASE)
 TAG_FILE_REGEX = re.compile(r"<VibeCodeH[ae]lper\.file:([^>\r\n]+)>", re.IGNORECASE)
 TAG_END_REGEX = re.compile(r"<VibeCodeH[ae]lper\.end>", re.IGNORECASE)
+TAG_SEARCH_REGEX = re.compile(r"<VibeCodeH[ae]lper\.search>", re.IGNORECASE)
+TAG_REPLACE_REGEX = re.compile(r"<VibeCodeH[ae]lper\.replace>", re.IGNORECASE)
+TAG_END_REPLACE_REGEX = re.compile(r"<VibeCodeH[ae]lper\.end_replace>", re.IGNORECASE)
 
 _NUMBER_PREFIX_RE = re.compile(r"^\d+\.\s*")
 _WHITESPACE_RE = re.compile(r"\s+")
@@ -17,6 +21,23 @@ _KNOWN_EXTENSIONLESS = frozenset({
 EMPTY_COMMENT_WRAPPERS = frozenset({
     "", "#", "//", "/**/", "*", "--", ";", "<!---->", '""""""', "''''''"
 })
+
+
+@dataclass(frozen=True)
+class SearchReplacePatch:
+    search: str
+    replace: str
+
+
+@dataclass(frozen=True)
+class ParsedFileOperation:
+    rel_path: str
+    full_content: str | None = None
+    patches: tuple[SearchReplacePatch, ...] = ()
+
+    @property
+    def is_diff(self) -> bool:
+        return len(self.patches) > 0
 
 
 def clean_relative_path(raw_path: str) -> str:
@@ -51,11 +72,7 @@ def looks_like_file_path(candidate: str) -> bool:
 
 
 def _is_standalone_tag_line(line: str, pattern: re.Pattern) -> re.Match | None:
-    """
-    Проверяет, является ли строка самостоятельным служебным тегом (окружённым
-    только пробелами и синтаксисом комментария языка), а не частью кода/строкового литерала.
-    """
-    if "VibeCode" not in line and "vibecode" not in line.lower():
+    if "vibecode" not in line.lower():
         return None
 
     match = pattern.search(line)
@@ -85,10 +102,62 @@ def _extract_file_tag_from_line(line: str) -> str | None:
     return candidate if looks_like_file_path(candidate) else None
 
 
+def _parse_search_replace_patches(
+        body_lines: list[str],
+) -> tuple[bool, tuple[SearchReplacePatch, ...]]:
+    patches: list[SearchReplacePatch] = []
+    idx = 0
+    total = len(body_lines)
+
+    while idx < total:
+        line = body_lines[idx]
+        if not line.strip():
+            idx += 1
+            continue
+
+        if _is_standalone_tag_line(line, TAG_SEARCH_REGEX) is None:
+            return False, ()
+
+        search_start = idx + 1
+        replace_idx: int | None = None
+        end_replace_idx: int | None = None
+
+        for scan in range(search_start, total):
+            if replace_idx is None:
+                if _is_standalone_tag_line(body_lines[scan], TAG_REPLACE_REGEX) is not None:
+                    replace_idx = scan
+                elif (
+                        _is_standalone_tag_line(body_lines[scan], TAG_SEARCH_REGEX) is not None
+                        or _is_standalone_tag_line(body_lines[scan], TAG_END_REPLACE_REGEX) is not None
+                ):
+                    return False, ()
+            else:
+                if _is_standalone_tag_line(body_lines[scan], TAG_END_REPLACE_REGEX) is not None:
+                    end_replace_idx = scan
+                    break
+                elif (
+                        _is_standalone_tag_line(body_lines[scan], TAG_SEARCH_REGEX) is not None
+                        or _is_standalone_tag_line(body_lines[scan], TAG_REPLACE_REGEX) is not None
+                ):
+                    return False, ()
+
+        if replace_idx is None or end_replace_idx is None:
+            return False, ()
+
+        search_text = "\n".join(body_lines[search_start:replace_idx])
+        replace_text = "\n".join(body_lines[replace_idx + 1: end_replace_idx])
+        if not search_text.strip():
+            return False, ()
+
+        patches.append(SearchReplacePatch(search=search_text, replace=replace_text))
+        idx = end_replace_idx + 1
+
+    return (len(patches) > 0), tuple(patches)
+
+
 def _parse_single_tagged_range(
-    lines: list[str], start_idx: int, end_idx: int, file_search_window: int
-) -> tuple[str, str] | None:
-    """Извлекает (путь, чистый_код) из диапазона строк [start_idx .. end_idx]."""
+        lines: list[str], start_idx: int, end_idx: int, file_search_window: int
+) -> ParsedFileOperation | None:
     file_idx: int | None = None
     detected_path: str | None = None
     search_stop = min(end_idx, start_idx + 1 + max(1, file_search_window))
@@ -109,15 +178,27 @@ def _parse_single_tagged_range(
         if idx != file_idx
     ]
 
+    has_diff_tags = any(
+        _is_standalone_tag_line(ln, TAG_SEARCH_REGEX) is not None
+        or _is_standalone_tag_line(ln, TAG_REPLACE_REGEX) is not None
+        or _is_standalone_tag_line(ln, TAG_END_REPLACE_REGEX) is not None
+        for ln in result_lines
+    )
+
+    if has_diff_tags:
+        ok_patches, patches = _parse_search_replace_patches(result_lines)
+        if not ok_patches:
+            return None
+        return ParsedFileOperation(rel_path=detected_path, patches=patches)
+
     cleaned_content = "\n".join(result_lines)
     if not cleaned_content.endswith("\n"):
         cleaned_content += "\n"
 
-    return detected_path, cleaned_content
+    return ParsedFileOperation(rel_path=detected_path, full_content=cleaned_content)
 
 
 def contains_corrupt_marker(code: str, corrupt_markers: list[str] | None) -> bool:
-    """Проверяет, содержит ли блок кода стоп-фразу разрыва разметки чата."""
     if not corrupt_markers:
         return False
     lowered_code = code.lower()
@@ -128,20 +209,31 @@ def contains_corrupt_marker(code: str, corrupt_markers: list[str] | None) -> boo
     return False
 
 
-def extract_tagged_blocks_checked(
-    content: str,
-    file_search_window: int = 20,
-    corrupt_markers: list[str] | None = None,
-) -> tuple[list[tuple[str, str]], list[str]]:
-    """
-    Находит в тексте все завершённые блоки start -> file -> end и проверяет их на разрыв разметки.
-    Учитывает только самостоятельные строки-теги (с комментарием) и поддерживает вложенность.
-    """
+def _operation_contains_corrupt_marker(
+        op: ParsedFileOperation, corrupt_markers: list[str] | None
+) -> bool:
+    if not corrupt_markers:
+        return False
+    if op.full_content is not None:
+        return contains_corrupt_marker(op.full_content, corrupt_markers)
+    for patch in op.patches:
+        if contains_corrupt_marker(patch.search, corrupt_markers) or contains_corrupt_marker(
+                patch.replace, corrupt_markers
+        ):
+            return True
+    return False
+
+
+def extract_tagged_operations_checked(
+        content: str,
+        file_search_window: int = 20,
+        corrupt_markers: list[str] | None = None,
+) -> tuple[list[ParsedFileOperation], list[str]]:
     if "vibecode" not in content.lower():
         return [], []
 
     lines = content.splitlines()
-    valid_blocks: list[tuple[str, str]] = []
+    valid_ops: list[ParsedFileOperation] = []
     skipped_paths: list[str] = []
     cursor = 0
     total = len(lines)
@@ -169,19 +261,35 @@ def extract_tagged_blocks_checked(
 
         parsed = _parse_single_tagged_range(lines, start_idx, end_idx, file_search_window)
         if parsed is not None:
-            rel_path, cleaned_code = parsed
-            if contains_corrupt_marker(cleaned_code, corrupt_markers):
-                skipped_paths.append(rel_path)
+            if _operation_contains_corrupt_marker(parsed, corrupt_markers):
+                skipped_paths.append(parsed.rel_path)
             else:
-                valid_blocks.append((rel_path, cleaned_code))
+                valid_ops.append(parsed)
 
         cursor = end_idx + 1
 
-    return valid_blocks, skipped_paths
+    return valid_ops, skipped_paths
+
+
+def extract_tagged_blocks_checked(
+        content: str,
+        file_search_window: int = 20,
+        corrupt_markers: list[str] | None = None,
+) -> tuple[list[tuple[str, str]], list[str]]:
+    ops, skipped = extract_tagged_operations_checked(
+        content=content,
+        file_search_window=file_search_window,
+        corrupt_markers=corrupt_markers,
+    )
+    full_blocks = [
+        (op.rel_path, op.full_content or "")
+        for op in ops
+        if not op.is_diff and op.full_content is not None
+    ]
+    return full_blocks, skipped
 
 
 def extract_all_tagged_blocks(content: str, file_search_window: int = 20) -> list[tuple[str, str]]:
-    """Находит в тексте все завершённые блоки start -> file -> end."""
     valid_blocks, _ = extract_tagged_blocks_checked(
         content=content,
         file_search_window=file_search_window,
@@ -190,11 +298,9 @@ def extract_all_tagged_blocks(content: str, file_search_window: int = 20) -> lis
     return valid_blocks
 
 
-def extract_path_from_code_marker(content: str, max_lines: int = 20) -> tuple[str | None, str]:
-    """
-    Ищет первый завершённый блок start -> file -> end в первых max_lines строках
-    (либо устаревший однострочный маркер ~VibeCodeHelper.file:...~).
-    """
+def extract_single_operation_from_marker(
+        content: str, max_lines: int = 20
+) -> tuple[ParsedFileOperation | None, str]:
     if "vibecode" not in content.lower():
         return None, content
 
@@ -223,10 +329,12 @@ def extract_path_from_code_marker(content: str, max_lines: int = 20) -> tuple[st
         if end_idx is not None:
             parsed = _parse_single_tagged_range(lines, start_idx, end_idx, max_lines)
             if parsed is not None:
-                path, code = parsed
-                if not trailing_newline and code.endswith("\n"):
-                    code = code[:-1]
-                return path, code
+                if not parsed.is_diff and parsed.full_content is not None:
+                    code = parsed.full_content
+                    if not trailing_newline and code.endswith("\n"):
+                        code = code[:-1]
+                    parsed = ParsedFileOperation(rel_path=parsed.rel_path, full_content=code)
+                return parsed, parsed.full_content or ""
 
     for idx in range(search_limit):
         candidate = _extract_legacy_file_tag_from_line(lines[idx])
@@ -238,9 +346,16 @@ def extract_path_from_code_marker(content: str, max_lines: int = 20) -> tuple[st
         if trailing_newline and not cleaned_content.endswith("\n"):
             cleaned_content += "\n"
 
-        return candidate, cleaned_content
+        return ParsedFileOperation(rel_path=candidate, full_content=cleaned_content), cleaned_content
 
     return None, content
+
+
+def extract_path_from_code_marker(content: str, max_lines: int = 20) -> tuple[str | None, str]:
+    op, fallback_content = extract_single_operation_from_marker(content, max_lines=max_lines)
+    if op is None or op.is_diff or op.full_content is None:
+        return None, fallback_content
+    return op.rel_path, op.full_content
 
 
 def _extract_legacy_file_tag_from_line(line: str) -> str | None:
