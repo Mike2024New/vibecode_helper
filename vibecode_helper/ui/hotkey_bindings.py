@@ -172,15 +172,16 @@ class HotkeysBindingMixin:
                     self.switch_to_tab_index(tab_idx)
                     return "break"
 
-            # 4. Универсальные буферные хоткеи на любой раскладке (Ctrl+V / Ctrl+C / Ctrl+A)
-            if ctrl_down:
-                if event.keycode == 86:
+            # 4. Универсальные буферные хоткеи для нелатинской раскладки (на EN срабатывает штатный Tk)
+            if ctrl_down and not alt_down:
+                sym_low = str(getattr(event, "keysym", "")).lower()
+                if event.keycode == 86 and sym_low != "v":
                     event.widget.event_generate("<<Paste>>")
                     return "break"
-                elif event.keycode == 67:
+                elif event.keycode == 67 and sym_low != "c":
                     event.widget.event_generate("<<Copy>>")
                     return "break"
-                elif event.keycode == 65:
+                elif event.keycode == 65 and sym_low != "a":
                     event.widget.event_generate("<<SelectAll>>")
                     return "break"
 
