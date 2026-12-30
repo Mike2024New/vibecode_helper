@@ -1,6 +1,7 @@
 from tkinter import messagebox
 import customtkinter as ctk
 
+from .group_info_dialog import PresetGroupInfoDialog
 from .tooltips import attach_tooltip
 
 
@@ -94,6 +95,13 @@ class ContextGroupTagsMixin:
         self.render_preset_group_tags()
         self.log(f"[КОНТЕКСТ] Удалена группа-тег «{group_name}».")
 
+    def open_preset_group_info_dialog(self, group_idx: int):
+        groups = getattr(self, "preset_groups", [])
+        if not (0 <= group_idx < len(groups)):
+            return
+        dlg = PresetGroupInfoDialog(self, group_idx, groups[group_idx])
+        self.wait_window(dlg)
+
     def render_preset_group_tags(self):
         if not hasattr(self, "group_tags_container") or not self.group_tags_container.winfo_exists():
             return
@@ -139,10 +147,19 @@ class ContextGroupTagsMixin:
                 command=lambda i=idx: self.apply_preset_group_tag(i),
             )
             apply_btn.pack(side="left", padx=(6, 2), pady=1)
+            for right_btn_seq in ("<Button-3>", "<Button-2>"):
+                chip.bind(
+                    right_btn_seq,
+                    lambda _e, i=idx: self.open_preset_group_info_dialog(i),
+                )
+                apply_btn.bind(
+                    right_btn_seq,
+                    lambda _e, i=idx: self.open_preset_group_info_dialog(i),
+                )
             members_preview = ", ".join(grp_members) if grp_members else "пусто"
             attach_tooltip(
                 apply_btn,
-                f"Выделить плашки группы «{grp_name}»:\n{members_preview}",
+                f"ЛКМ — выделить плашки группы «{grp_name}»\nПКМ — открыть состав группы:\n{members_preview}",
             )
 
             del_btn = ctk.CTkButton(

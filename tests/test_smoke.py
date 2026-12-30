@@ -156,6 +156,7 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         assert application.group_copy_text_btn.cget("text") == "📋 Текст (2)"
         assert application.group_copy_file_btn.cget("text") == "📄 Файл (2)"
         assert bool(application.save_group_tag_btn.winfo_ismapped()) is True
+        assert bool(application.clear_selection_btn.winfo_ismapped()) is True
 
         # Проверяем сохранение и применение тег-группы плашек
         application.preset_groups = [
@@ -167,11 +168,15 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
                 ],
             }
         ]
-        application.toggle_preset_selected(0, False)
-        application.toggle_preset_selected(1, False)
+        application.clear_all_preset_selections()
         assert bool(application.save_group_tag_btn.winfo_ismapped()) is False
+        assert bool(application.clear_selection_btn.winfo_ismapped()) is False
 
-        application.apply_preset_group_tag(0)
+        from vibecode_helper.ui.group_info_dialog import PresetGroupInfoDialog
+
+        grp_dlg = PresetGroupInfoDialog(application, 0, application.preset_groups[0])
+        application.update()
+        grp_dlg._apply_and_close()
         assert application.presets[0]["selected"] is True
         assert application.presets[1]["selected"] is True
 
@@ -250,7 +255,11 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         assert application.hotkeys["toggle_compact"] == "F4"
         assert application.hotkeys["toggle_batch"] == "F8"
 
-        # 8. Переключаем подмешивание промптов в контекст и проверяем тост у курсора
+        # 8. Проверяем дефолт «💬 + Промпты» (True), переключение и тост у курсора
+        assert application.include_prompts_in_context is True
+        application.include_prompts_var.set(False)
+        application.on_toggle_include_prompts()
+        assert application.include_prompts_in_context is False
         application.include_prompts_var.set(True)
         application.on_toggle_include_prompts()
         assert application.include_prompts_in_context is True
@@ -258,7 +267,13 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         assert application.cursor_toast_enabled is True
         from vibecode_helper.ui.cursor_toast import show_cursor_toast
 
-        show_cursor_toast(application, "Тестовый тост", level="success", duration_ms=5000)
+        show_cursor_toast(
+            application,
+            "Тестовый тост с ошибкой",
+            level="error",
+            duration_ms=5000,
+            error_report="Не удалось скопировать файлы:\n- demo.py  - фрагмент search не найден пришли весь файл полностью",
+        )
         application.update()
         assert application._cursor_toast_manager._win is not None
         application._cursor_toast_manager.close()
@@ -271,6 +286,16 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         application.cursor_toast_var.set(False)
         application.toggle_cursor_toast_setting()
         assert application.cursor_toast_enabled is False
+
+        # Проверяем, что при уходе со вкладки «📦 Контекст» все галочки плашек снимаются
+        application.tabview.set(TAB_CONTEXT)
+        application.toggle_preset_selected(0, True)
+        application.toggle_preset_selected(1, True)
+        assert application.presets[0]["selected"] is True
+        application.tabview.set(TAB_MAIN)
+        application.on_tab_changed()
+        assert application.presets[0]["selected"] is False
+        assert application.presets[1]["selected"] is False
 
         # 9. Снова включаем мини-режим перед закрытием, чтобы проверить защиту геометрии
         application.toggle_compact_mode()
@@ -290,8 +315,8 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
     assert saved_data["stt_prefer_int8"] is False
     assert saved_data["hotkeys"]["toggle_compact"] == "F4"
     assert saved_data["hotkeys"]["toggle_batch"] == "F8"
-    assert saved_data["presets"][0]["selected"] is True
-    assert saved_data["presets"][1]["selected"] is True
+    assert saved_data["presets"][0]["selected"] is False
+    assert saved_data["presets"][1]["selected"] is False
     assert len(saved_data["preset_groups"]) == 1
     assert saved_data["preset_groups"][0]["name"] == "Базовая связка"
     assert not str(saved_data.get("window_geometry", "")).startswith("370x110")

@@ -56,13 +56,15 @@ class ContextTabMixin(ContextGroupTagsMixin, ContextPresetOpsMixin):
         self.group_copy_text_btn.configure(text=f"📋 Текст ({selected_count})")
         self.group_copy_file_btn.configure(text=f"📄 Файл ({selected_count})")
 
-        if hasattr(self, "save_group_tag_btn") and self.save_group_tag_btn.winfo_exists():
-            if selected_count > 0:
-                if not self.save_group_tag_btn.winfo_ismapped():
-                    self.save_group_tag_btn.pack(side="left", padx=(0, 6))
-            else:
-                if self.save_group_tag_btn.winfo_ismapped():
-                    self.save_group_tag_btn.pack_forget()
+        for btn_attr in ("save_group_tag_btn", "clear_selection_btn"):
+            btn = getattr(self, btn_attr, None)
+            if btn is not None and btn.winfo_exists():
+                if selected_count > 0:
+                    if not btn.winfo_ismapped():
+                        btn.pack(side="left", padx=(0, 6))
+                else:
+                    if btn.winfo_ismapped():
+                        btn.pack_forget()
 
         self.render_preset_group_tags()
 
@@ -71,6 +73,15 @@ class ContextTabMixin(ContextGroupTagsMixin, ContextPresetOpsMixin):
         self.save_presets_config()
         self._update_group_buttons_counter()
         self.refresh_all_presets_stats(debounced=True)
+
+    def clear_all_preset_selections(self):
+        """Снимает галочки со всех плашек при покидании вкладки «📦 Контекст»."""
+        if not any(p.get("selected", False) for p in self.presets):
+            return
+        for preset in self.presets:
+            preset["selected"] = False
+        self.save_presets_config()
+        self.render_preset_cards()
 
     def on_toggle_include_prompts(self):
         self.include_prompts_in_context = bool(self.include_prompts_var.get())

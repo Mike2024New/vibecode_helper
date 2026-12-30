@@ -12,21 +12,21 @@ def build_context_tab_layout(app):
 
     ctk.CTkLabel(
         header_row,
-        text="Шаблоны контекста:",
+        text="Шаблоны:",
         font=("Arial", 13, "bold"),
     ).pack(side="left")
 
     app.group_copy_text_btn = ctk.CTkButton(
         header_row,
         text="📋 Текст (0)",
-        width=98,
+        width=88,
         height=30,
-        font=("Arial", 12, "bold"),
+        font=("Arial", 11, "bold"),
         fg_color="#1565C0",
         hover_color="#0D47A1",
         command=lambda: app.copy_selected_group(as_file=False),
     )
-    app.group_copy_text_btn.pack(side="left", padx=(10, 4))
+    app.group_copy_text_btn.pack(side="left", padx=(6, 4))
     attach_tooltip(
         app.group_copy_text_btn,
         "Скопировать объединённый контекст отмеченных плашек как текст (без дублей)",
@@ -35,14 +35,14 @@ def build_context_tab_layout(app):
     app.group_copy_file_btn = ctk.CTkButton(
         header_row,
         text="📄 Файл (0)",
-        width=98,
+        width=88,
         height=30,
-        font=("Arial", 12, "bold"),
+        font=("Arial", 11, "bold"),
         fg_color="#00695C",
         hover_color="#004D40",
         command=lambda: app.copy_selected_group(as_file=True),
     )
-    app.group_copy_file_btn.pack(side="left", padx=(0, 6))
+    app.group_copy_file_btn.pack(side="left", padx=(0, 4))
     attach_tooltip(
         app.group_copy_file_btn,
         "Упаковать контекст отмеченных плашек во временный .txt и положить в буфер как файл",
@@ -51,14 +51,14 @@ def build_context_tab_layout(app):
     app.specific_files_btn = ctk.CTkButton(
         header_row,
         text="🎯 Файлы",
-        width=88,
+        width=78,
         height=30,
-        font=("Arial", 12, "bold"),
+        font=("Arial", 11, "bold"),
         fg_color="#4527A0",
         hover_color="#311B92",
         command=app.open_specific_files_dialog,
     )
-    app.specific_files_btn.pack(side="left", padx=(0, 6))
+    app.specific_files_btn.pack(side="left", padx=(0, 4))
     attach_tooltip(
         app.specific_files_btn,
         "Вставить ответ ИИ со списком недостающих файлов и скопировать только их",
@@ -67,9 +67,9 @@ def build_context_tab_layout(app):
     app.save_group_tag_btn = ctk.CTkButton(
         header_row,
         text="🏷 Группа +",
-        width=96,
+        width=84,
         height=30,
-        font=("Arial", 12, "bold"),
+        font=("Arial", 11, "bold"),
         fg_color="#d97706",
         hover_color="#b45309",
         text_color="white",
@@ -80,12 +80,28 @@ def build_context_tab_layout(app):
         "Сохранить текущий выбор галочек как быструю группу-тег на нижней панели",
     )
 
+    app.clear_selection_btn = ctk.CTkButton(
+        header_row,
+        text="✖ Снять",
+        width=72,
+        height=30,
+        font=("Arial", 11, "bold"),
+        fg_color=("gray75", "#3a3a3a"),
+        hover_color="#8e2424",
+        text_color=("gray15", "gray90"),
+        command=app.clear_all_preset_selections,
+    )
+    attach_tooltip(
+        app.clear_selection_btn,
+        "Снять галочки со всех выбранных плашек",
+    )
+
     add_preset_btn = ctk.CTkButton(
         header_row,
         text="➕ Добавить",
-        width=105,
+        width=92,
         height=30,
-        font=("Arial", 12, "bold"),
+        font=("Arial", 11, "bold"),
         fg_color="#2e7d32",
         hover_color="#1b5e20",
         command=app.open_add_preset_dialog,
@@ -94,16 +110,16 @@ def build_context_tab_layout(app):
     attach_tooltip(add_preset_btn, "Создать новый шаблон сбора контекста")
 
     app.include_prompts_var = ctk.BooleanVar(
-        value=bool(getattr(app, "include_prompts_in_context", False))
+        value=bool(getattr(app, "include_prompts_in_context", True))
     )
     app.include_prompts_switch = ctk.CTkSwitch(
         header_row,
         text="💬 + Промпты",
         variable=app.include_prompts_var,
-        font=("Arial", 12, "bold"),
+        font=("Arial", 11, "bold"),
         command=app.on_toggle_include_prompts,
     )
-    app.include_prompts_switch.pack(side="right", padx=(0, 8))
+    app.include_prompts_switch.pack(side="right", padx=(0, 6))
     attach_tooltip(
         app.include_prompts_switch,
         "Автоматически добавлять отмеченные мини-промпты в конец копируемого контекста",

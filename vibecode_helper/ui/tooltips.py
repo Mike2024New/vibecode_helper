@@ -1,11 +1,6 @@
 from typing import Callable
 import customtkinter as ctk
 
-try:
-    from CTkToolTip import CTkToolTip as _ExternalCTkToolTip
-except Exception:
-    _ExternalCTkToolTip = None
-
 
 def _keep_tooltip_on_top_and_in_bounds(tip_window, widget):
     """Поднимает окно подсказки поверх главного окна (даже при 📌) и не даёт уйти за край экрана."""
@@ -30,8 +25,8 @@ def _keep_tooltip_on_top_and_in_bounds(tip_window, widget):
         pass
 
 
-class _FallbackTooltip:
-    """Резервный лёгкий тултип на случай отсутствия внешнего пакета CTkToolTip."""
+class _SafeTooltip:
+    """Безопасный лёгкий тултип с автоотменой таймера при уничтожении или клике по виджету."""
 
     def __init__(self, widget, message: str = "", delay: float = 0.45):
         self.widget = widget
@@ -43,6 +38,7 @@ class _FallbackTooltip:
         widget.bind("<Enter>", self._on_enter, add="+")
         widget.bind("<Leave>", self._on_leave, add="+")
         widget.bind("<ButtonPress>", self._on_leave, add="+")
+        widget.bind("<Destroy>", self._on_leave, add="+")
 
     def configure(self, message: str | None = None, **_kwargs):
         if message is not None:
@@ -106,29 +102,13 @@ class _FallbackTooltip:
 def attach_tooltip(widget, text_or_provider: str | Callable[[], str], delay: float = 0.45):
     """
     Привязывает всплывающую подсказку к виджету CustomTkinter.
-    Гарантирует отображение поверх окна в режиме 📌 и обновляет текст динамически.
+    Гарантирует отображение поверх окна в режиме 📌, обновляет текст динамически
+    и не падает при перерисовке динамических кнопок.
     """
     initial_text = (
         text_or_provider() if callable(text_or_provider) else str(text_or_provider)
     )
-
-    if _ExternalCTkToolTip is not None:
-        tip = _ExternalCTkToolTip(
-            widget,
-            message=initial_text,
-            delay=delay,
-            follow=False,
-            x_offset=8,
-            y_offset=18,
-            alpha=0.95,
-            corner_radius=6,
-            padding=(8, 4),
-            font=("Arial", 11),
-        )
-        # Поднимаем окно CTkToolTip поверх главного окна при каждом появлении
-        tip.bind("<Map>", lambda _e: _keep_tooltip_on_top_and_in_bounds(tip, widget), add="+")
-    else:
-        tip = _FallbackTooltip(widget, message=initial_text, delay=delay)
+    tip = _SafeTooltip(widget, message=initial_text, delay=delay)
 
     def _on_widget_enter(_event=None):
         if callable(text_or_provider):
@@ -136,9 +116,6 @@ def attach_tooltip(widget, text_or_provider: str | Callable[[], str], delay: flo
                 tip.configure(message=text_or_provider())
             except Exception:
                 pass
-        if _ExternalCTkToolTip is not None:
-            delay_ms = int(delay * 1000) + 25
-            widget.after(delay_ms, lambda: _keep_tooltip_on_top_and_in_bounds(tip, widget))
 
     widget.bind("<Enter>", _on_widget_enter, add="+")
     return tip

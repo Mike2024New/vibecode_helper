@@ -62,7 +62,7 @@ class WindowStateMixin(HotkeysBindingMixin):
             ),
             "prompts": self.prompts,
             "include_prompts_in_context": getattr(
-                self, "include_prompts_in_context", False
+                self, "include_prompts_in_context", True
             ),
             "cursor_toast_enabled": bool(getattr(self, "cursor_toast_enabled", True)),
             "cursor_toast_seconds": float(getattr(self, "cursor_toast_seconds", 4.0)),
@@ -98,7 +98,7 @@ class WindowStateMixin(HotkeysBindingMixin):
                 )
                 self.prompts = self._ensure_system_prompts(data.get("prompts", []))
                 self.include_prompts_in_context = bool(
-                    data.get("include_prompts_in_context", False)
+                    data.get("include_prompts_in_context", True)
                 )
                 self.cursor_toast_enabled = bool(
                     data.get("cursor_toast_enabled", True)
@@ -131,7 +131,7 @@ class WindowStateMixin(HotkeysBindingMixin):
         self.global_excludes = list(DEFAULT_GLOBAL_EXCLUDES)
         self.corrupt_markers = list(DEFAULT_CORRUPT_MARKERS)
         self.prompts = build_default_prompts(self.tag_prefix)
-        self.include_prompts_in_context = False
+        self.include_prompts_in_context = True
         self.cursor_toast_enabled = True
         self.cursor_toast_seconds = 4.0
         self.stt_model = "gigaam-v3-e2e-ctc"

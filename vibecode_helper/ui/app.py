@@ -80,7 +80,7 @@ class CodePasterApp(
         self.appearance_mode = "dark"
         self.history_limit = 10
         self.marker_search_lines = 20
-        self.include_prompts_in_context = False
+        self.include_prompts_in_context = True
         self.stt_model = "gigaam-v3-e2e-ctc"
         self.stt_prefer_int8 = True
         self.window_geometry: str | None = None
@@ -161,6 +161,8 @@ class CodePasterApp(
             self.clear_token_analyzer()
         if current_tab == TAB_CONTEXT:
             self.refresh_all_presets_stats()
+        else:
+            self.clear_all_preset_selections()
 
     def log(self, message: str):
         self.log_box.configure(state="normal")
