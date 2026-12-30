@@ -8,6 +8,7 @@ from ..token_estimator import (
     format_bytes_human,
     format_number_spaced,
 )
+from .hotkey_bindings import TAB_NOTEPAD
 from .notepad_stt import NotepadSTTMixin
 from .notepad_widgets import build_notepad_tab_layout
 from .prompt_card import format_selected_prompts
@@ -128,7 +129,7 @@ class NotepadTabMixin(NotepadSTTMixin):
             return False
 
         if switch_tab and hasattr(self, "tabview"):
-            self.tabview.set("📝 Блокнот")
+            self.tabview.set(TAB_NOTEPAD)
 
         self.notepad_textbox.delete("1.0", "end")
         self.notepad_textbox.insert("1.0", text)

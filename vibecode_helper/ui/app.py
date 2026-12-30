@@ -13,6 +13,14 @@ from ..history import HistoryManager
 from ..logger_setup import ensure_gitignore, setup_logger
 from ..stt_engine import LocalSTTEngine
 from .auto_watch import AutoWatchMixin
+from .hotkey_bindings import (
+    TAB_CONTEXT,
+    TAB_MAIN,
+    TAB_NOTEPAD,
+    TAB_PROMPTS,
+    TAB_SETTINGS,
+    TAB_TOKENS,
+)
 from .mini_bar import build_mini_mode_frame
 from .tab_context import ContextTabMixin
 from .tab_main import MainTabMixin
@@ -131,12 +139,12 @@ class CodePasterApp(
         self.tabview = ctk.CTkTabview(self, corner_radius=8, command=self.on_tab_changed)
         self.tabview.grid(row=0, column=0, padx=12, pady=(6, 12), sticky="nsew")
 
-        self.tab_main = self.tabview.add("Главная")
-        self.tab_context = self.tabview.add("📦 Контекст")
-        self.tab_prompts = self.tabview.add("💬 Промпты")
-        self.tab_tokens = self.tabview.add("📊 Токены")
-        self.tab_notepad = self.tabview.add("📝 Блокнот")
-        self.tab_settings = self.tabview.add("⚙ Настройки")
+        self.tab_main = self.tabview.add(TAB_MAIN)
+        self.tab_context = self.tabview.add(TAB_CONTEXT)
+        self.tab_prompts = self.tabview.add(TAB_PROMPTS)
+        self.tab_tokens = self.tabview.add(TAB_TOKENS)
+        self.tab_notepad = self.tabview.add(TAB_NOTEPAD)
+        self.tab_settings = self.tabview.add(TAB_SETTINGS)
 
         self.build_main_tab()
         self.build_context_tab()
@@ -149,9 +157,9 @@ class CodePasterApp(
 
     def on_tab_changed(self):
         current_tab = self.tabview.get()
-        if current_tab != "📊 Токены":
+        if current_tab != TAB_TOKENS:
             self.clear_token_analyzer()
-        if current_tab == "📦 Контекст":
+        if current_tab == TAB_CONTEXT:
             self.refresh_all_presets_stats()
 
     def log(self, message: str):

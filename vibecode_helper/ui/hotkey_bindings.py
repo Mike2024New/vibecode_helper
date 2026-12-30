@@ -1,8 +1,60 @@
 from .hotkeys_dialog import AVAILABLE_HOTKEYS, DEFAULT_HOTKEYS
 
+TAB_MAIN = "¹ Главная"
+TAB_CONTEXT = "² 📦 Контекст"
+TAB_PROMPTS = "³ 💬 Промпты"
+TAB_TOKENS = "⁴ 📊 Токены"
+TAB_NOTEPAD = "⁵ 📝 Блокнот"
+TAB_SETTINGS = "⁶ ⚙ Настройки"
+
+MAIN_TABS: tuple[str, ...] = (
+    TAB_MAIN,
+    TAB_CONTEXT,
+    TAB_PROMPTS,
+    TAB_TOKENS,
+    TAB_NOTEPAD,
+    TAB_SETTINGS,
+)
+
+_DIGIT_KEYCODES: dict[int, int] = {
+    49: 0,  # '1'
+    50: 1,  # '2'
+    51: 2,  # '3'
+    52: 3,  # '4'
+    53: 4,  # '5'
+    54: 5,  # '6'
+    97: 0,  # Numpad 1
+    98: 1,  # Numpad 2
+    99: 2,  # Numpad 3
+    100: 3,  # Numpad 4
+    101: 4,  # Numpad 5
+    102: 5,  # Numpad 6
+}
+
 
 class HotkeysBindingMixin:
     """Обработка универсальных горячих клавиш, режимов окна и Push-to-Talk."""
+
+    def switch_to_tab_index(self, tab_index: int) -> bool:
+        """Переключает на вкладку с номером tab_index (0..5) по Ctrl+1..6."""
+        if not (0 <= tab_index < len(MAIN_TABS)):
+            return False
+        if getattr(self, "is_compact_mode", False):
+            return False
+        if not hasattr(self, "tabview"):
+            return False
+        try:
+            if self.grab_current() is not None:
+                return False
+        except Exception:
+            pass
+
+        target_tab = MAIN_TABS[tab_index]
+        if self.tabview.get() != target_tab:
+            self.tabview.set(target_tab)
+            if hasattr(self, "on_tab_changed"):
+                self.on_tab_changed()
+        return True
 
     def _is_focus_in_notepad(self) -> bool:
         """Проверяет, стоит ли курсор (фокус ввода) сейчас в поле блокнота."""
@@ -106,8 +158,22 @@ class HotkeysBindingMixin:
                     self.toggle_pin()
                 return "break"
 
-            # 3. Универсальные буферные хоткеи на любой раскладке (Ctrl+V / Ctrl+C / Ctrl+A)
-            if event.state & 4:
+            # 3. Быстрое переключение вкладок: Ctrl+1 .. Ctrl+6
+            ctrl_down = bool(event.state & 0x4)
+            shift_down = bool(event.state & 0x1)
+            alt_down = bool(event.state & 0x20000)
+            if ctrl_down and not shift_down and not alt_down:
+                code = int(getattr(event, "keycode", 0))
+                sym = str(getattr(event, "keysym", ""))
+                tab_idx = _DIGIT_KEYCODES.get(code)
+                if tab_idx is None and sym in ("1", "2", "3", "4", "5", "6"):
+                    tab_idx = int(sym) - 1
+                if tab_idx is not None:
+                    self.switch_to_tab_index(tab_idx)
+                    return "break"
+
+            # 4. Универсальные буферные хоткеи на любой раскладке (Ctrl+V / Ctrl+C / Ctrl+A)
+            if ctrl_down:
                 if event.keycode == 86:
                     event.widget.event_generate("<<Paste>>")
                     return "break"
@@ -127,6 +193,12 @@ class HotkeysBindingMixin:
             if self._ptt_release_after_id is not None:
                 self.after_cancel(self._ptt_release_after_id)
             self._ptt_release_after_id = self.after(70, self._finalize_ptt_release)
+
+        for idx, digit in enumerate(("1", "2", "3", "4", "5", "6")):
+            self.bind_all(
+                f"<Control-Key-{digit}>",
+                lambda _e, i=idx: (self.switch_to_tab_index(i), "break")[1],
+            )
 
         self.bind_all("<KeyPress>", on_key_press)
         self.bind_all("<KeyRelease>", on_key_release)

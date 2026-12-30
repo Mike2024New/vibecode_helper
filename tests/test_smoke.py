@@ -6,6 +6,13 @@ import pytest
 
 from vibecode_helper.ui import app as app_module
 from vibecode_helper.ui.app import CodePasterApp
+from vibecode_helper.ui.hotkey_bindings import (
+    MAIN_TABS,
+    TAB_CONTEXT,
+    TAB_MAIN,
+    TAB_NOTEPAD,
+    TAB_SETTINGS,
+)
 from vibecode_helper.ui.hotkeys_dialog import HotkeysDialog
 from vibecode_helper.ui.specific_files_dialog import SpecificFilesDialog
 from vibecode_helper.ui.stt_model_dialog import STTModelDialog
@@ -42,24 +49,26 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
     try:
         application.update()
 
-        # 1. Проверяем все 6 вкладок
-        expected_tabs = [
-            "Главная",
-            "📦 Контекст",
-            "💬 Промпты",
-            "📊 Токены",
-            "📝 Блокнот",
-            "⚙ Настройки",
-        ]
-        for tab_name in expected_tabs:
-            application.tabview.set(tab_name)
+        # 1. Проверяем все 6 вкладок и быстрое переключение Ctrl+1..6 (включая реальные события Tk с NumLock)
+        for idx, tab_name in enumerate(MAIN_TABS):
+            assert application.switch_to_tab_index(idx) is True
+            assert application.tabview.get() == tab_name
             application.update()
 
-        # 2. Переходим в компактный мини-режим и обратно
-        application.tabview.set("Главная")
+        application.event_generate("<Control-Key-3>", state=0x4 | 0x8)
+        application.update()
+        assert application.tabview.get() == MAIN_TABS[2]
+
+        application.event_generate("<Control-Key-1>", state=0x4 | 0x8)
+        application.update()
+        assert application.tabview.get() == TAB_MAIN
+
+        # 2. Переходим в компактный мини-режим и проверяем, что Ctrl+2 не срабатывает в мини-баре
+        application.tabview.set(TAB_MAIN)
         application.toggle_compact_mode()
         application.update()
         assert application.is_compact_mode is True
+        assert application.switch_to_tab_index(1) is False
 
         # 3. Проверяем работу авто-ловушки буфера с тегами
         application.clipboard_clear()
@@ -126,7 +135,7 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         assert application.is_batch_mode is False
 
         # 5. Проверяем групповой выбор плашек и окно точечных файлов на вкладке Контекст
-        application.tabview.set("📦 Контекст")
+        application.tabview.set(TAB_CONTEXT)
         application.update()
         assert len(application.presets) >= 2
 
@@ -153,7 +162,7 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         assert "ФАЙЛ: sample.py" in copied_specific
 
         # 6. Проверяем вкладку «📝 Блокнот» и окно выбора моделей STT
-        application.tabview.set("📝 Блокнот")
+        application.tabview.set(TAB_NOTEPAD)
         application.update()
 
         stt_dlg = STTModelDialog(application)
@@ -195,7 +204,7 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         assert application.notepad_stats_label.cget("text").startswith("≈ 0 ток.")
 
         # 7. Проверяем диалог настройки горячих клавиш и защиту от конфликтов
-        application.tabview.set("⚙ Настройки")
+        application.tabview.set(TAB_SETTINGS)
         application.update()
 
         hk_dlg = HotkeysDialog(application)
