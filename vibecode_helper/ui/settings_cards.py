@@ -1,10 +1,17 @@
 import customtkinter as ctk
 from ..config import DEFAULT_CORRUPT_MARKERS, DEFAULT_TAG_PREFIX
+from .color_themes import THEME_CHOICES, THEME_ID_TO_LABEL
 from .hotkeys_dialog import DEFAULT_HOTKEYS
 
 
+SETTINGS_CARD_BG = ("gray86", "#2b2b2b")
+SETTINGS_CARD_FG = ("gray92", "#242424")
+
+
 def build_root_dir_card(parent, app, row: int):
-    card = ctk.CTkFrame(parent, fg_color=("gray88", "#242424"), corner_radius=8)
+    card = ctk.CTkFrame(
+        parent, fg_color=SETTINGS_CARD_FG, bg_color=SETTINGS_CARD_BG, corner_radius=8
+    )
     card.grid(row=row, column=0, padx=6, pady=(4, 5), sticky="ew")
 
     ctk.CTkLabel(
@@ -35,7 +42,9 @@ def build_root_dir_card(parent, app, row: int):
 
 
 def build_hotkeys_card(parent, app, row: int):
-    card = ctk.CTkFrame(parent, fg_color=("gray88", "#242424"), corner_radius=8)
+    card = ctk.CTkFrame(
+        parent, fg_color=SETTINGS_CARD_FG, bg_color=SETTINGS_CARD_BG, corner_radius=8
+    )
     card.grid(row=row, column=0, padx=6, pady=5, sticky="ew")
 
     hk_row = ctk.CTkFrame(card, fg_color="transparent")
@@ -74,7 +83,9 @@ def build_hotkeys_card(parent, app, row: int):
 
 
 def build_behavior_card(parent, app, row: int):
-    card = ctk.CTkFrame(parent, fg_color=("gray88", "#242424"), corner_radius=8)
+    card = ctk.CTkFrame(
+        parent, fg_color=SETTINGS_CARD_FG, bg_color=SETTINGS_CARD_BG, corner_radius=8
+    )
     card.grid(row=row, column=0, padx=6, pady=5, sticky="ew")
 
     theme_row = ctk.CTkFrame(card, fg_color="transparent")
@@ -86,13 +97,13 @@ def build_behavior_card(parent, app, row: int):
 
     app.theme_switch = ctk.CTkSegmentedButton(
         theme_row,
-        values=["🌙 Тёмная", "☀ Светлая"],
-        width=210,
+        values=THEME_CHOICES,
+        width=495,
         height=28,
-        font=("Arial", 12),
+        font=("Arial", 11, "bold"),
         command=app.change_theme,
     )
-    app.theme_switch.set("☀ Светлая" if app.appearance_mode == "light" else "🌙 Тёмная")
+    app.theme_switch.set(THEME_ID_TO_LABEL.get(app.appearance_mode, "🌙 Тёмная"))
     app.theme_switch.pack(side="left")
 
     hist_row = ctk.CTkFrame(card, fg_color="transparent")
@@ -185,7 +196,9 @@ def build_behavior_card(parent, app, row: int):
 
 
 def build_font_card(parent, app, row: int):
-    card = ctk.CTkFrame(parent, fg_color=("gray88", "#242424"), corner_radius=8)
+    card = ctk.CTkFrame(
+        parent, fg_color=SETTINGS_CARD_FG, bg_color=SETTINGS_CARD_BG, corner_radius=8
+    )
     card.grid(row=row, column=0, padx=6, pady=5, sticky="ew")
 
     controls_row = ctk.CTkFrame(card, fg_color="transparent")
@@ -227,7 +240,9 @@ def build_font_card(parent, app, row: int):
 
 
 def build_corrupt_markers_card(parent, app, row: int):
-    card = ctk.CTkFrame(parent, fg_color=("gray88", "#242424"), corner_radius=8)
+    card = ctk.CTkFrame(
+        parent, fg_color=SETTINGS_CARD_FG, bg_color=SETTINGS_CARD_BG, corner_radius=8
+    )
     card.grid(row=row, column=0, padx=6, pady=5, sticky="ew")
     card.grid_columnconfigure(0, weight=1)
 
@@ -269,7 +284,9 @@ def build_corrupt_markers_card(parent, app, row: int):
 
 
 def build_tag_prefix_card(parent, app, row: int):
-    card = ctk.CTkFrame(parent, fg_color=("gray88", "#242424"), corner_radius=8)
+    card = ctk.CTkFrame(
+        parent, fg_color=SETTINGS_CARD_FG, bg_color=SETTINGS_CARD_BG, corner_radius=8
+    )
     card.grid(row=row, column=0, padx=6, pady=5, sticky="ew")
     card.grid_columnconfigure(0, weight=1)
 

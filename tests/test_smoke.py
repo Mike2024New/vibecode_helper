@@ -287,6 +287,9 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         application.toggle_cursor_toast_setting()
         assert application.cursor_toast_enabled is False
 
+        application.change_theme("🌊 Океан")
+        assert application.appearance_mode == "ocean"
+
         # Проверяем, что при уходе со вкладки «📦 Контекст» все галочки плашек снимаются
         application.tabview.set(TAB_CONTEXT)
         application.toggle_preset_selected(0, True)
@@ -296,6 +299,13 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         application.on_tab_changed()
         assert application.presets[0]["selected"] is False
         assert application.presets[1]["selected"] is False
+
+        # Проверяем работу нижнего монитора ресурсов (CPU / RAM / SSD / История / STT)
+        status_text = application._resource_monitor.collect_status_text()
+        assert "CPU:" in status_text
+        assert "RAM:" in status_text
+        assert "SSD" in status_text
+        assert "История:" in status_text
 
         # 9. Снова включаем мини-режим перед закрытием, чтобы проверить защиту геометрии
         application.toggle_compact_mode()
@@ -311,6 +321,7 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
     assert saved_data["include_prompts_in_context"] is True
     assert saved_data["cursor_toast_enabled"] is False
     assert saved_data["cursor_toast_seconds"] == 7.0
+    assert saved_data["appearance_mode"] == "ocean"
     assert saved_data["stt_model"] == "gigaam-multilingual-ctc-onnx"
     assert saved_data["stt_prefer_int8"] is False
     assert saved_data["hotkeys"]["toggle_compact"] == "F4"

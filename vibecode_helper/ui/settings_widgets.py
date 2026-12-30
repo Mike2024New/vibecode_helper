@@ -14,7 +14,11 @@ def build_settings_tab_layout(app):
     app.tab_settings.grid_columnconfigure(0, weight=1)
     app.tab_settings.grid_rowconfigure(0, weight=1)
 
-    scroll = ctk.CTkScrollableFrame(app.tab_settings, fg_color="transparent")
+    scroll = ctk.CTkScrollableFrame(
+        app.tab_settings,
+        fg_color=("gray86", "#2b2b2b"),
+        bg_color=("gray86", "#2b2b2b"),
+    )
     scroll.grid(row=0, column=0, padx=4, pady=2, sticky="nsew")
     scroll.grid_columnconfigure(0, weight=1)
 

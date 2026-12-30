@@ -1,6 +1,6 @@
 import re
-import customtkinter as ctk
 from ..config import sanitize_tag_prefix
+from .color_themes import LABEL_TO_THEME_ID, apply_app_color_theme
 from .hotkeys_dialog import DEFAULT_HOTKEYS, HotkeysDialog
 from .settings_widgets import build_settings_tab_layout
 
@@ -67,11 +67,10 @@ class SettingsTabMixin:
         self.save_presets_config()
 
     def change_theme(self, choice: str):
-        self.appearance_mode = "light" if "Светлая" in choice else "dark"
-        ctk.set_appearance_mode(self.appearance_mode)
+        theme_id = LABEL_TO_THEME_ID.get(choice, "dark")
+        apply_app_color_theme(self, theme_id)
         self.save_presets_config()
-        label = "светлая" if self.appearance_mode == "light" else "тёмная"
-        self.log(f"[INFO] Включена {label} тема оформления.")
+        self.log(f"[INFO] Включена тема оформления: {choice}.")
 
     def change_history_limit(self, value: float):
         new_limit = int(round(value))
