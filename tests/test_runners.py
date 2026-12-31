@@ -30,4 +30,4 @@ def test_script_runner_paths_and_execution(tmp_path: Path):
     proc = spawn_script_process(item, str(tmp_path))
     out, _ = proc.communicate(timeout=10)
     assert proc.returncode == 0
-    assert "SCRIPT_OK" in out
+    assert b"SCRIPT_OK" in out

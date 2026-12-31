@@ -52,16 +52,25 @@ def spawn_script_process(script_item: dict, project_root: str) -> subprocess.Pop
     env["NO_COLOR"] = "1"
     env["TERM"] = "dumb"
 
+    if sys.platform == "win32":
+        user_home = Path.home()
+        extra_bins = [
+            str(user_home / ".local" / "bin"),
+            str(user_home / ".cargo" / "bin"),
+            str(Path(sys.executable).resolve().parent),
+        ]
+        cur_path = env.get("PATH", "")
+        missing_bins = [p for p in extra_bins if Path(p).is_dir() and p not in cur_path]
+        if missing_bins:
+            env["PATH"] = os.pathsep.join(missing_bins) + (os.pathsep + cur_path if cur_path else "")
+
     kwargs: dict = {
         "cwd": str(cwd_path),
         "stdout": subprocess.PIPE,
         "stderr": subprocess.STDOUT,
         "stdin": subprocess.DEVNULL,
         "env": env,
-        "text": True,
-        "encoding": "utf-8",
-        "errors": "replace",
-        "bufsize": 1,
+        "bufsize": 0,
     }
     if sys.platform == "win32":
         kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW

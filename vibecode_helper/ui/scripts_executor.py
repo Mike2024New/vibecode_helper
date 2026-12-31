@@ -6,6 +6,17 @@ from ..script_runner import build_script_display_command, spawn_script_process
 from ..token_estimator import estimate_tokens_smart, format_number_spaced
 
 
+def _decode_console_line(raw_line: bytes | str) -> str:
+    if isinstance(raw_line, str):
+        return raw_line
+    for enc in ("utf-8", "cp866", "cp1251"):
+        try:
+            return raw_line.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    return raw_line.decode("utf-8", errors="replace")
+
+
 class ScriptsExecutorMixin:
     """Последовательное выполнение очереди скриптов, живой стриминг терминала и копирование лога."""
 
@@ -106,10 +117,11 @@ class ScriptsExecutorMixin:
                     proc = spawn_script_process(item, self.project_root)
                     self._script_process = proc
                     assert proc.stdout is not None
-                    for line in proc.stdout:
+                    for raw_line in iter(proc.stdout.readline, b""):
                         if getattr(self, "_is_closing", False):
                             break
-                        self.after(0, lambda ln=line: self._append_script_output(ln))
+                        decoded_line = _decode_console_line(raw_line)
+                        self.after(0, lambda ln=decoded_line: self._append_script_output(ln))
                     code = proc.wait()
                     self._script_process = None
                 except Exception as exc:

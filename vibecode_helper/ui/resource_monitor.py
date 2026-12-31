@@ -38,11 +38,22 @@ def get_process_ram_mb() -> float:
         try:
             counters = _PROCESS_MEMORY_COUNTERS()
             counters.cb = ctypes.sizeof(_PROCESS_MEMORY_COUNTERS)
-            h_proc = ctypes.windll.kernel32.GetCurrentProcess()
-            ok = ctypes.windll.psapi.GetProcessMemoryInfo(
-                h_proc, ctypes.byref(counters), counters.cb
-            )
-            if ok:
+            kernel32 = ctypes.windll.kernel32
+            kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+            h_proc = kernel32.GetCurrentProcess()
+
+            mem_fn = getattr(kernel32, "K32GetProcessMemoryInfo", None)
+            if mem_fn is None:
+                mem_fn = ctypes.windll.psapi.GetProcessMemoryInfo
+
+            mem_fn.argtypes = [
+                wintypes.HANDLE,
+                ctypes.POINTER(_PROCESS_MEMORY_COUNTERS),
+                wintypes.DWORD,
+            ]
+            mem_fn.restype = wintypes.BOOL
+
+            if mem_fn(h_proc, ctypes.byref(counters), counters.cb):
                 return counters.WorkingSetSize / (1024 * 1024)
         except Exception:
             pass
@@ -63,8 +74,18 @@ def get_process_cpu_seconds() -> float:
             exit_t = _FILETIME()
             kernel_t = _FILETIME()
             user_t = _FILETIME()
-            h_proc = ctypes.windll.kernel32.GetCurrentProcess()
-            if ctypes.windll.kernel32.GetProcessTimes(
+            kernel32 = ctypes.windll.kernel32
+            kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+            kernel32.GetProcessTimes.argtypes = [
+                wintypes.HANDLE,
+                ctypes.POINTER(_FILETIME),
+                ctypes.POINTER(_FILETIME),
+                ctypes.POINTER(_FILETIME),
+                ctypes.POINTER(_FILETIME),
+            ]
+            kernel32.GetProcessTimes.restype = wintypes.BOOL
+            h_proc = kernel32.GetCurrentProcess()
+            if kernel32.GetProcessTimes(
                 h_proc,
                 ctypes.byref(creation),
                 ctypes.byref(exit_t),
