@@ -11,18 +11,84 @@ def build_tests_tab_layout(app):
     top_row = ctk.CTkFrame(app.tab_tests, fg_color="transparent")
     top_row.grid(row=0, column=0, padx=8, pady=(4, 4), sticky="ew")
 
+    py_badge = ctk.CTkLabel(
+        top_row,
+        text="🐍 Python",
+        font=("Consolas", 11, "bold"),
+        fg_color=("#dbeafe", "#1e3a5f"),
+        text_color=("#1e40af", "#93c5fd"),
+        corner_radius=6,
+        padx=8,
+        pady=3,
+    )
+    py_badge.pack(side="left", padx=(0, 8))
+    attach_tooltip(
+        py_badge,
+        "Раннер тестов предназначен для Python-проектов (pytest / .venv / uv)",
+    )
+
     ctk.CTkLabel(
         top_row,
-        text="Запуск автотестов:",
-        font=("Arial", 13, "bold"),
-    ).pack(side="left")
+        text="Профиль:",
+        font=("Arial", 12, "bold"),
+    ).pack(side="left", padx=(0, 6))
+
+    app.test_profile_menu = ctk.CTkOptionMenu(
+        top_row,
+        values=["По умолчанию (авто)"],
+        width=165,
+        height=30,
+        font=("Consolas", 12, "bold"),
+        command=app.on_test_profile_selected,
+    )
+    app.test_profile_menu.pack(side="left", padx=(0, 4))
+
+    add_prof_btn = ctk.CTkButton(
+        top_row,
+        text="➕",
+        width=28,
+        height=30,
+        font=("Arial", 12, "bold"),
+        fg_color="#2e7d32",
+        hover_color="#1b5e20",
+        command=app.open_add_test_profile_dialog,
+    )
+    add_prof_btn.pack(side="left", padx=(0, 3))
+    attach_tooltip(add_prof_btn, "Создать профиль тестов (своя папка и свой .venv, например Backend / E2E)")
+
+    app.edit_test_prof_btn = ctk.CTkButton(
+        top_row,
+        text="✎",
+        width=28,
+        height=30,
+        font=("Arial", 12),
+        fg_color=("gray78", "#3a3a3a"),
+        hover_color=("gray68", "#4a4a4a"),
+        text_color=("gray10", "white"),
+        command=app.open_edit_test_profile_dialog,
+    )
+    app.edit_test_prof_btn.pack(side="left", padx=(0, 3))
+    attach_tooltip(app.edit_test_prof_btn, "Редактировать выбранный профиль тестов")
+
+    app.del_test_prof_btn = ctk.CTkButton(
+        top_row,
+        text="✕",
+        width=28,
+        height=30,
+        font=("Arial", 12, "bold"),
+        fg_color="#8e2424",
+        hover_color="#b71c1c",
+        command=app.delete_current_test_profile,
+    )
+    app.del_test_prof_btn.pack(side="left", padx=(0, 6))
+    attach_tooltip(app.del_test_prof_btn, "Удалить выбранный профиль тестов")
 
     app.test_env_badge = ctk.CTkLabel(
         top_row,
         text="",
         font=("Consolas", 11, "bold"),
         text_color=("#1565C0", "#64b5f6"),
-        padx=10,
+        padx=4,
     )
     app.test_env_badge.pack(side="left")
 

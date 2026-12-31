@@ -1,28 +1,138 @@
 import subprocess
 import threading
+from tkinter import messagebox
 
 from ..clipboard_files import copy_text_as_file_to_clipboard
 from ..test_runner import detect_project_test_command, spawn_test_process
 from ..token_estimator import estimate_tokens_smart, format_number_spaced
+from .test_profile_dialog import TestProfileDialog
 from .tests_widgets import build_tests_tab_layout
+
+DEFAULT_AUTO_PROFILE_LABEL = "По умолчанию (авто)"
 
 
 class TestsTabMixin:
-    """Логика и обработчики вкладки «⁶ 🧪 Тесты» (живой стриминг pytest / .venv / uv)."""
+    """Логика и обработчики вкладки «⁶ 🧪 Тесты» (профили .venv, живой стриминг pytest)."""
 
     def build_tests_tab(self):
         self._test_process: subprocess.Popen | None = None
         self._test_running = False
+        self._current_test_work_dir = "."
         build_tests_tab_layout(self)
+        self._sync_test_profiles_dropdown()
+
+    def _get_selected_custom_test_profile(self) -> dict | None:
+        profiles = getattr(self, "test_profiles", [])
+        active_name = getattr(self, "active_test_profile", "")
+        if not active_name or active_name == DEFAULT_AUTO_PROFILE_LABEL:
+            return None
+        return next((p for p in profiles if p.get("name") == active_name), None)
+
+    def _sync_test_profiles_dropdown(self):
+        profiles = getattr(self, "test_profiles", [])
+        choices = [DEFAULT_AUTO_PROFILE_LABEL] + [p["name"] for p in profiles if p.get("name")]
+        active = getattr(self, "active_test_profile", "")
+        if active not in choices:
+            active = DEFAULT_AUTO_PROFILE_LABEL
+            self.active_test_profile = ""
+
+        if hasattr(self, "test_profile_menu") and self.test_profile_menu.winfo_exists():
+            self.test_profile_menu.configure(values=choices)
+            self.test_profile_menu.set(active)
+
+        is_custom = active != DEFAULT_AUTO_PROFILE_LABEL
+        for btn_attr in ("edit_test_prof_btn", "del_test_prof_btn"):
+            btn = getattr(self, btn_attr, None)
+            if btn is not None and btn.winfo_exists():
+                btn.configure(state="normal" if is_custom else "disabled")
+
         self.refresh_detected_test_command()
 
+    def on_test_profile_selected(self, choice: str):
+        self.active_test_profile = "" if choice == DEFAULT_AUTO_PROFILE_LABEL else choice
+        self.save_presets_config()
+        self._sync_test_profiles_dropdown()
+
+    def open_add_test_profile_dialog(self):
+        dlg = TestProfileDialog(self)
+        self.wait_window(dlg)
+        if dlg.result:
+            profiles = getattr(self, "test_profiles", [])
+            profiles = [p for p in profiles if p.get("name") != dlg.result["name"]]
+            profiles.append(dlg.result)
+            self.test_profiles = profiles
+            self.active_test_profile = dlg.result["name"]
+            self.save_presets_config()
+            self._sync_test_profiles_dropdown()
+            self.log(f"[ТЕСТЫ] Добавлен профиль тестов: {dlg.result['name']}")
+
+    def open_edit_test_profile_dialog(self):
+        current_prof = self._get_selected_custom_test_profile()
+        if not current_prof:
+            return
+        old_name = current_prof["name"]
+        dlg = TestProfileDialog(self, profile=current_prof)
+        self.wait_window(dlg)
+        if dlg.result:
+            profiles = getattr(self, "test_profiles", [])
+            for idx, item in enumerate(profiles):
+                if item.get("name") == old_name:
+                    profiles[idx] = dlg.result
+                    break
+            self.test_profiles = profiles
+            self.active_test_profile = dlg.result["name"]
+            self.save_presets_config()
+            self._sync_test_profiles_dropdown()
+            self.log(f"[ТЕСТЫ] Обновлён профиль тестов: {dlg.result['name']}")
+
+    def delete_current_test_profile(self):
+        current_prof = self._get_selected_custom_test_profile()
+        if not current_prof:
+            return
+        name = current_prof["name"]
+        if getattr(self, "is_pinned", False):
+            self.attributes("-topmost", False)
+        ok = messagebox.askyesno(
+            title="Удаление профиля тестов",
+            message=f"Удалить профиль тестов «{name}»?",
+            icon="warning",
+            parent=self,
+        )
+        if getattr(self, "is_pinned", False):
+            self.attributes("-topmost", True)
+        if not ok:
+            return
+
+        self.test_profiles = [p for p in self.test_profiles if p.get("name") != name]
+        self.active_test_profile = ""
+        self.save_presets_config()
+        self._sync_test_profiles_dropdown()
+        self.log(f"[ТЕСТЫ] Удалён профиль тестов: {name}")
+
     def refresh_detected_test_command(self):
-        cmd_str, source_hint = detect_project_test_command(self.project_root)
+        prof = self._get_selected_custom_test_profile()
+        if prof is not None:
+            work_dir = prof.get("work_dir", ".")
+            venv_path = prof.get("venv_path", "")
+            pytest_args = prof.get("pytest_args", "-v")
+        else:
+            work_dir = "."
+            venv_path = ""
+            pytest_args = "-v"
+
+        self._current_test_work_dir = work_dir
+        cmd_str, source_hint = detect_project_test_command(
+            self.project_root,
+            work_dir=work_dir,
+            venv_path=venv_path,
+            pytest_args=pytest_args,
+        )
         if hasattr(self, "test_cmd_entry") and self.test_cmd_entry.winfo_exists():
             self.test_cmd_entry.delete(0, "end")
             self.test_cmd_entry.insert(0, cmd_str)
         if hasattr(self, "test_env_badge") and self.test_env_badge.winfo_exists():
-            self.test_env_badge.configure(text=f"Среда: {source_hint}")
+            cwd_note = f" | папка: {work_dir}" if work_dir and work_dir != "." else ""
+            self.test_env_badge.configure(text=f"{source_hint}{cwd_note}")
 
     def _append_test_line(self, line: str):
         if getattr(self, "_is_closing", False) or not self.test_output_box.winfo_exists():
@@ -70,8 +180,9 @@ class TestsTabMixin:
         self.test_output_box.insert("1.0", f"$ {cmd_str}\n\n", "header_line")
         self.test_output_box.configure(state="disabled")
 
+        work_dir = getattr(self, "_current_test_work_dir", ".")
         try:
-            proc = spawn_test_process(cmd_str, self.project_root)
+            proc = spawn_test_process(cmd_str, self.project_root, work_dir=work_dir)
         except Exception as e:
             self._append_test_line(f"[ОШИБКА ЗАПУСКА] {e}\n")
             self.test_status_label.configure(

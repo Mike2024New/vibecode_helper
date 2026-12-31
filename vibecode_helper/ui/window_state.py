@@ -56,6 +56,8 @@ class WindowStateMixin(HotkeysBindingMixin):
             "tag_prefix": sanitize_tag_prefix(getattr(self, "tag_prefix", DEFAULT_TAG_PREFIX)),
             "presets": self.presets,
             "preset_groups": getattr(self, "preset_groups", []),
+            "test_profiles": getattr(self, "test_profiles", []),
+            "active_test_profile": getattr(self, "active_test_profile", ""),
             "global_excludes": self.global_excludes,
             "corrupt_markers": getattr(
                 self, "corrupt_markers", list(DEFAULT_CORRUPT_MARKERS)
@@ -92,6 +94,13 @@ class WindowStateMixin(HotkeysBindingMixin):
                     if isinstance(raw_groups, list)
                     else []
                 )
+                raw_test_profiles = data.get("test_profiles", [])
+                self.test_profiles = (
+                    [dict(tp) for tp in raw_test_profiles if isinstance(tp, dict) and tp.get("name")]
+                    if isinstance(raw_test_profiles, list)
+                    else []
+                )
+                self.active_test_profile = str(data.get("active_test_profile", ""))
                 self.global_excludes = data.get("global_excludes", DEFAULT_GLOBAL_EXCLUDES)
                 self.corrupt_markers = list(
                     data.get("corrupt_markers", DEFAULT_CORRUPT_MARKERS)
@@ -128,6 +137,8 @@ class WindowStateMixin(HotkeysBindingMixin):
         self.tag_prefix = DEFAULT_TAG_PREFIX
         self.presets = [dict(p) for p in DEFAULT_PRESETS]
         self.preset_groups = []
+        self.test_profiles = []
+        self.active_test_profile = ""
         self.global_excludes = list(DEFAULT_GLOBAL_EXCLUDES)
         self.corrupt_markers = list(DEFAULT_CORRUPT_MARKERS)
         self.prompts = build_default_prompts(self.tag_prefix)
