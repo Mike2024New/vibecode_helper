@@ -9,11 +9,11 @@ from vibecode_helper.ui.app import CodePasterApp
 from vibecode_helper.ui.hotkey_bindings import (
     MAIN_TABS,
     TAB_CONTEXT,
+    TAB_HELP,
     TAB_MAIN,
     TAB_NOTEPAD,
     TAB_SCRIPTS,
     TAB_SETTINGS,
-    TAB_TESTS,
 )
 from vibecode_helper.ui.hotkeys_dialog import HotkeysDialog
 from vibecode_helper.ui.specific_files_dialog import SpecificFilesDialog
@@ -309,15 +309,7 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         assert "SSD" in status_text
         assert "История:" in status_text
 
-        # Проверяем вкладку «⁶ 🧪 Тесты» (плашки профилей, выбор группы)
-        application.tabview.set(TAB_TESTS)
-        assert len(application.test_profiles) >= 1
-        application.toggle_test_profile_selected(0, True)
-        application.update()
-        assert application.run_tests_group_btn.winfo_manager() == "pack"
-        assert application.clear_tests_sel_btn.winfo_manager() == "pack"
-
-        # Проверяем вкладку «⁷ ⚡ Скрипты» (добавление, выбор и сохранение)
+        # Проверяем вкладку «⁶ ⚡ Скрипты» (добавление, выбор и сохранение)
         application.tabview.set(TAB_SCRIPTS)
         application.scripts = [
             {
@@ -333,6 +325,13 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         application.update()
         assert application.run_scripts_group_btn.winfo_manager() == "pack"
         assert application.clear_scripts_sel_btn.winfo_manager() == "pack"
+
+        # Проверяем вкладку «⁸ 📖 Справочник» (раскрытие веток и копирование для ИИ)
+        application.tabview.set(TAB_HELP)
+        application.expand_all_help_sections()
+        application.copy_full_help_for_ai()
+        application.update()
+        assert "СПРАВОЧНИК ПО УТИЛИТЕ VIBECODE HELPER" in application.clipboard_get()
 
         # 9. Снова включаем мини-режим перед закрытием, чтобы проверить защиту геометрии
         application.toggle_compact_mode()

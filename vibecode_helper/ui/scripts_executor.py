@@ -15,10 +15,20 @@ class ScriptsExecutorMixin:
 
         if tag is None:
             low = text_chunk.lower()
-            if "error" in low or "failed" in low or "traceback" in low or "ошибка" in low:
-                tag = "err_line"
-            elif "success" in low or "готово" in low or "успешно" in low:
+            if " passed" in low or text_chunk.lstrip().startswith("✔"):
                 tag = "ok_line"
+            elif (
+                " failed" in low
+                or " error" in low
+                or "traceback" in low
+                or "[ошибка" in low
+                or text_chunk.lstrip().startswith("✖")
+            ):
+                tag = "err_line"
+            elif " passed" in low or "success" in low or "готово" in low or "успешно" in low:
+                tag = "ok_line"
+            elif text_chunk.startswith("=") or text_chunk.startswith("_"):
+                tag = "cmd_line"
 
         self.scripts_output_box.configure(state="normal")
         if tag:

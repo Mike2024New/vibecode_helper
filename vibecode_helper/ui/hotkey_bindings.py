@@ -5,9 +5,9 @@ TAB_CONTEXT = "² 📦 Контекст"
 TAB_PROMPTS = "³ 💬 Промпты"
 TAB_TOKENS = "⁴ 📊 Токены"
 TAB_NOTEPAD = "⁵ 📝 Блокнот"
-TAB_TESTS = "⁶ 🧪 Тесты"
-TAB_SCRIPTS = "⁷ ⚡ Скрипты"
-TAB_SETTINGS = "⁸ ⚙ Настройки"
+TAB_SCRIPTS = "⁶ ⚡ Скрипты"
+TAB_SETTINGS = "⁷ ⚙ Настройки"
+TAB_HELP = "⁸ 📖 Справочник"
 
 MAIN_TABS: tuple[str, ...] = (
     TAB_MAIN,
@@ -15,9 +15,9 @@ MAIN_TABS: tuple[str, ...] = (
     TAB_PROMPTS,
     TAB_TOKENS,
     TAB_NOTEPAD,
-    TAB_TESTS,
     TAB_SCRIPTS,
     TAB_SETTINGS,
+    TAB_HELP,
 )
 
 _DIGIT_KEYCODES: dict[int, int] = {

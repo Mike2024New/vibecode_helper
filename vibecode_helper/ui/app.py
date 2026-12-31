@@ -21,23 +21,23 @@ from .auto_watch import AutoWatchMixin
 from .color_themes import apply_app_color_theme
 from .hotkey_bindings import (
     TAB_CONTEXT,
+    TAB_HELP,
     TAB_MAIN,
     TAB_NOTEPAD,
     TAB_PROMPTS,
     TAB_SCRIPTS,
     TAB_SETTINGS,
-    TAB_TESTS,
     TAB_TOKENS,
 )
 from .mini_bar import build_mini_mode_frame
 from .resource_monitor import AppResourceMonitor
 from .tab_context import ContextTabMixin
+from .tab_help import HelpTabMixin
 from .tab_main import MainTabMixin
 from .tab_notepad import NotepadTabMixin
 from .tab_prompts import PromptsTabMixin
 from .tab_scripts import ScriptsTabMixin
 from .tab_settings import SettingsTabMixin
-from .tab_tests import TestsTabMixin
 from .tab_tokens import TokensTabMixin
 from .window_modes import WindowModesMixin
 from .window_state import WindowStateMixin
@@ -56,9 +56,9 @@ class CodePasterApp(
     PromptsTabMixin,
     TokensTabMixin,
     NotepadTabMixin,
-    TestsTabMixin,
     ScriptsTabMixin,
     SettingsTabMixin,
+    HelpTabMixin,
 ):
     def __init__(self):
         super().__init__()
@@ -83,8 +83,6 @@ class CodePasterApp(
         self.tag_prefix = DEFAULT_TAG_PREFIX
         self.presets = [dict(p) for p in DEFAULT_PRESETS]
         self.preset_groups = []
-        self.test_profiles = []
-        self.active_test_profile = ""
         self.scripts = []
         self.prompts = build_default_prompts(self.tag_prefix)
         self.global_excludes = list(DEFAULT_GLOBAL_EXCLUDES)
@@ -170,18 +168,18 @@ class CodePasterApp(
         self.tab_prompts = self.tabview.add(TAB_PROMPTS)
         self.tab_tokens = self.tabview.add(TAB_TOKENS)
         self.tab_notepad = self.tabview.add(TAB_NOTEPAD)
-        self.tab_tests = self.tabview.add(TAB_TESTS)
         self.tab_scripts = self.tabview.add(TAB_SCRIPTS)
         self.tab_settings = self.tabview.add(TAB_SETTINGS)
+        self.tab_help = self.tabview.add(TAB_HELP)
 
         self.build_main_tab()
         self.build_context_tab()
         self.build_prompts_tab()
         self.build_tokens_tab()
         self.build_notepad_tab()
-        self.build_tests_tab()
         self.build_scripts_tab()
         self.build_settings_tab()
+        self.build_help_tab()
 
         self.mini_frame = build_mini_mode_frame(self)
 
@@ -231,8 +229,6 @@ class CodePasterApp(
             self.history.clear()
             self.render_history_list()
             self.refresh_all_presets_stats(debounced=False)
-            if hasattr(self, "render_test_profile_cards"):
-                self.render_test_profile_cards()
             self.log(f"[INFO] Рабочая папка изменена: {self.project_root}")
             logger.info(f"Смена рабочей директории (в рамках сессии): {self.project_root}")
 
@@ -267,3 +263,7 @@ class CodePasterApp(
             self.token_textbox.configure(font=(self.font_family, max(11, self.font_size - 2)))
         if hasattr(self, "notepad_textbox"):
             self.notepad_textbox.configure(font=(self.font_family, self.font_size))
+        if hasattr(self, "scripts_output_box"):
+            self.scripts_output_box.configure(font=(self.font_family, max(11, self.font_size - 2)))
+        if hasattr(self, "render_help_tree"):
+            self.render_help_tree()
