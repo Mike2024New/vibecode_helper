@@ -1,4 +1,3 @@
-import os
 import uuid
 from pathlib import Path
 from tkinter import filedialog
@@ -25,6 +24,7 @@ from .hotkey_bindings import (
     TAB_MAIN,
     TAB_NOTEPAD,
     TAB_PROMPTS,
+    TAB_SCRIPTS,
     TAB_SETTINGS,
     TAB_TESTS,
     TAB_TOKENS,
@@ -35,6 +35,7 @@ from .tab_context import ContextTabMixin
 from .tab_main import MainTabMixin
 from .tab_notepad import NotepadTabMixin
 from .tab_prompts import PromptsTabMixin
+from .tab_scripts import ScriptsTabMixin
 from .tab_settings import SettingsTabMixin
 from .tab_tests import TestsTabMixin
 from .tab_tokens import TokensTabMixin
@@ -56,6 +57,7 @@ class CodePasterApp(
     TokensTabMixin,
     NotepadTabMixin,
     TestsTabMixin,
+    ScriptsTabMixin,
     SettingsTabMixin,
 ):
     def __init__(self):
@@ -81,6 +83,9 @@ class CodePasterApp(
         self.tag_prefix = DEFAULT_TAG_PREFIX
         self.presets = [dict(p) for p in DEFAULT_PRESETS]
         self.preset_groups = []
+        self.test_profiles = []
+        self.active_test_profile = ""
+        self.scripts = []
         self.prompts = build_default_prompts(self.tag_prefix)
         self.global_excludes = list(DEFAULT_GLOBAL_EXCLUDES)
         self.corrupt_markers = list(DEFAULT_CORRUPT_MARKERS)
@@ -143,8 +148,10 @@ class CodePasterApp(
 
         self.resource_status_bar = ctk.CTkFrame(
             self,
-            height=24,
-            fg_color=("gray86", "#232323"),
+            height=26,
+            fg_color=("#e3eaf2", "#20262e"),
+            border_width=1,
+            border_color=("#b0c4de", "#334155"),
             corner_radius=6,
         )
         self.resource_status_bar.grid(row=1, column=0, padx=10, pady=(0, 6), sticky="ew")
@@ -152,11 +159,11 @@ class CodePasterApp(
         self.resource_status_label = ctk.CTkLabel(
             self.resource_status_bar,
             text="⚡ CPU: —   |   🧠 RAM: —   |   💾 SSD: —   |   ↩ История: —",
-            font=("Consolas", 10),
-            text_color=("gray35", "gray68"),
+            font=("Consolas", 11, "bold"),
+            text_color=("#0f172a", "#e2e8f0"),
             anchor="w",
         )
-        self.resource_status_label.pack(side="left", padx=10, pady=2)
+        self.resource_status_label.pack(side="left", padx=10, pady=3)
 
         self.tab_main = self.tabview.add(TAB_MAIN)
         self.tab_context = self.tabview.add(TAB_CONTEXT)
@@ -164,6 +171,7 @@ class CodePasterApp(
         self.tab_tokens = self.tabview.add(TAB_TOKENS)
         self.tab_notepad = self.tabview.add(TAB_NOTEPAD)
         self.tab_tests = self.tabview.add(TAB_TESTS)
+        self.tab_scripts = self.tabview.add(TAB_SCRIPTS)
         self.tab_settings = self.tabview.add(TAB_SETTINGS)
 
         self.build_main_tab()
@@ -172,6 +180,7 @@ class CodePasterApp(
         self.build_tokens_tab()
         self.build_notepad_tab()
         self.build_tests_tab()
+        self.build_scripts_tab()
         self.build_settings_tab()
 
         self.mini_frame = build_mini_mode_frame(self)
@@ -222,8 +231,8 @@ class CodePasterApp(
             self.history.clear()
             self.render_history_list()
             self.refresh_all_presets_stats(debounced=False)
-            if hasattr(self, "refresh_detected_test_command"):
-                self.refresh_detected_test_command()
+            if hasattr(self, "render_test_profile_cards"):
+                self.render_test_profile_cards()
             self.log(f"[INFO] Рабочая папка изменена: {self.project_root}")
             logger.info(f"Смена рабочей директории (в рамках сессии): {self.project_root}")
 

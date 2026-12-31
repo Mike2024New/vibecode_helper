@@ -1,10 +1,10 @@
 import customtkinter as ctk
 from .tooltips import attach_tooltip
 
-
 def build_tests_tab_layout(app):
-    """Создаёт UI-разметку вкладки «⁶ 🧪 Тесты»."""
+    """Создаёт UI-разметку вкладки «⁶ 🧪 Тесты» (плашки профилей + живой терминал)."""
     app.tab_tests.grid_columnconfigure(0, weight=1)
+    app.tab_tests.grid_rowconfigure(1, weight=1)
     app.tab_tests.grid_rowconfigure(2, weight=1)
 
     # --- Верхняя строка управления ---
@@ -29,68 +29,47 @@ def build_tests_tab_layout(app):
 
     ctk.CTkLabel(
         top_row,
-        text="Профиль:",
-        font=("Arial", 12, "bold"),
-    ).pack(side="left", padx=(0, 6))
+        text="Профили тестов:",
+        font=("Arial", 13, "bold"),
+    ).pack(side="left", padx=(0, 8))
 
-    app.test_profile_menu = ctk.CTkOptionMenu(
+    app.run_tests_group_btn = ctk.CTkButton(
         top_row,
-        values=["По умолчанию (авто)"],
+        text="▶ Запустить группу (0)",
         width=165,
         height=30,
-        font=("Consolas", 12, "bold"),
-        command=app.on_test_profile_selected,
+        font=("Arial", 11, "bold"),
+        fg_color="#1565C0",
+        hover_color="#0D47A1",
+        command=app.start_selected_tests_group,
     )
-    app.test_profile_menu.pack(side="left", padx=(0, 4))
+    attach_tooltip(app.run_tests_group_btn, "Последовательно прогнать все отмеченные галочкой профили тестов")
+
+    app.clear_tests_sel_btn = ctk.CTkButton(
+        top_row,
+        text="✖ Снять",
+        width=72,
+        height=30,
+        font=("Arial", 11, "bold"),
+        fg_color=("gray75", "#3a3a3a"),
+        hover_color="#8e2424",
+        text_color=("gray15", "gray90"),
+        command=app.clear_all_test_selections,
+    )
+    attach_tooltip(app.clear_tests_sel_btn, "Снять выделение со всех профилей тестов")
 
     add_prof_btn = ctk.CTkButton(
         top_row,
-        text="➕",
-        width=28,
+        text="➕ Добавить",
+        width=96,
         height=30,
-        font=("Arial", 12, "bold"),
+        font=("Arial", 11, "bold"),
         fg_color="#2e7d32",
         hover_color="#1b5e20",
         command=app.open_add_test_profile_dialog,
     )
-    add_prof_btn.pack(side="left", padx=(0, 3))
+    add_prof_btn.pack(side="right", padx=(6, 0))
     attach_tooltip(add_prof_btn, "Создать профиль тестов (своя папка и свой .venv, например Backend / E2E)")
-
-    app.edit_test_prof_btn = ctk.CTkButton(
-        top_row,
-        text="✎",
-        width=28,
-        height=30,
-        font=("Arial", 12),
-        fg_color=("gray78", "#3a3a3a"),
-        hover_color=("gray68", "#4a4a4a"),
-        text_color=("gray10", "white"),
-        command=app.open_edit_test_profile_dialog,
-    )
-    app.edit_test_prof_btn.pack(side="left", padx=(0, 3))
-    attach_tooltip(app.edit_test_prof_btn, "Редактировать выбранный профиль тестов")
-
-    app.del_test_prof_btn = ctk.CTkButton(
-        top_row,
-        text="✕",
-        width=28,
-        height=30,
-        font=("Arial", 12, "bold"),
-        fg_color="#8e2424",
-        hover_color="#b71c1c",
-        command=app.delete_current_test_profile,
-    )
-    app.del_test_prof_btn.pack(side="left", padx=(0, 6))
-    attach_tooltip(app.del_test_prof_btn, "Удалить выбранный профиль тестов")
-
-    app.test_env_badge = ctk.CTkLabel(
-        top_row,
-        text="",
-        font=("Consolas", 11, "bold"),
-        text_color=("#1565C0", "#64b5f6"),
-        padx=4,
-    )
-    app.test_env_badge.pack(side="left")
 
     clear_btn = ctk.CTkButton(
         top_row,
@@ -109,7 +88,7 @@ def build_tests_tab_layout(app):
     app.stop_tests_btn = ctk.CTkButton(
         top_row,
         text="⏹ Стоп",
-        width=84,
+        width=82,
         height=30,
         font=("Arial", 12, "bold"),
         fg_color="#c62828",
@@ -117,45 +96,17 @@ def build_tests_tab_layout(app):
         state="disabled",
         command=app.stop_tests_run,
     )
-    app.stop_tests_btn.pack(side="right", padx=(6, 0))
+    app.stop_tests_btn.pack(side="right")
 
-    app.run_tests_btn = ctk.CTkButton(
-        top_row,
-        text="▶ Запустить тесты",
-        width=155,
-        height=30,
-        font=("Arial", 12, "bold"),
-        fg_color="#2e7d32",
-        hover_color="#1b5e20",
-        command=app.start_tests_run,
+    # --- Список плашек профилей тестов ---
+    app.tests_scroll = ctk.CTkScrollableFrame(
+        app.tab_tests,
+        height=115,
+        fg_color=("gray88", "#1e1e1e"),
+        corner_radius=8,
     )
-    app.run_tests_btn.pack(side="right")
-
-    # --- Строка команды ---
-    cmd_row = ctk.CTkFrame(app.tab_tests, fg_color="transparent")
-    cmd_row.grid(row=1, column=0, padx=8, pady=(0, 6), sticky="ew")
-    cmd_row.grid_columnconfigure(0, weight=1)
-
-    app.test_cmd_entry = ctk.CTkEntry(
-        cmd_row,
-        height=30,
-        font=("Consolas", 12),
-    )
-    app.test_cmd_entry.grid(row=0, column=0, padx=(0, 6), sticky="ew")
-    app.test_cmd_entry.bind("<Return>", lambda _e: app.start_tests_run())
-
-    detect_btn = ctk.CTkButton(
-        cmd_row,
-        text="🔄 Авто",
-        width=74,
-        height=30,
-        font=("Arial", 11, "bold"),
-        fg_color="#37474F",
-        hover_color="#263238",
-        command=app.refresh_detected_test_command,
-    )
-    detect_btn.grid(row=0, column=1)
-    attach_tooltip(detect_btn, "Автоматически определить .venv / uv в текущей папке проекта")
+    app.tests_scroll.grid(row=1, column=0, padx=8, pady=(0, 6), sticky="nsew")
+    app.tests_scroll.grid_columnconfigure(0, weight=1)
 
     # --- Живой терминал вывода ---
     app.test_output_box = ctk.CTkTextbox(

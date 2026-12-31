@@ -11,7 +11,9 @@ from vibecode_helper.ui.hotkey_bindings import (
     TAB_CONTEXT,
     TAB_MAIN,
     TAB_NOTEPAD,
+    TAB_SCRIPTS,
     TAB_SETTINGS,
+    TAB_TESTS,
 )
 from vibecode_helper.ui.hotkeys_dialog import HotkeysDialog
 from vibecode_helper.ui.specific_files_dialog import SpecificFilesDialog
@@ -307,6 +309,31 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
         assert "SSD" in status_text
         assert "История:" in status_text
 
+        # Проверяем вкладку «⁶ 🧪 Тесты» (плашки профилей, выбор группы)
+        application.tabview.set(TAB_TESTS)
+        assert len(application.test_profiles) >= 1
+        application.toggle_test_profile_selected(0, True)
+        application.update()
+        assert application.run_tests_group_btn.winfo_manager() == "pack"
+        assert application.clear_tests_sel_btn.winfo_manager() == "pack"
+
+        # Проверяем вкладку «⁷ ⚡ Скрипты» (добавление, выбор и сохранение)
+        application.tabview.set(TAB_SCRIPTS)
+        application.scripts = [
+            {
+                "name": "Echo Demo",
+                "work_dir": ".",
+                "executable": "",
+                "command": "echo hello",
+                "selected": False,
+            }
+        ]
+        application.render_script_cards()
+        application.toggle_script_selected(0, True)
+        application.update()
+        assert application.run_scripts_group_btn.winfo_manager() == "pack"
+        assert application.clear_scripts_sel_btn.winfo_manager() == "pack"
+
         # 9. Снова включаем мини-режим перед закрытием, чтобы проверить защиту геометрии
         application.toggle_compact_mode()
         application.update()
@@ -330,4 +357,6 @@ def test_app_smoke_startup_tabs_and_compact_mode(tmp_path: Path, monkeypatch):
     assert saved_data["presets"][1]["selected"] is False
     assert len(saved_data["preset_groups"]) == 1
     assert saved_data["preset_groups"][0]["name"] == "Базовая связка"
+    assert len(saved_data["scripts"]) == 1
+    assert saved_data["scripts"][0]["name"] == "Echo Demo"
     assert not str(saved_data.get("window_geometry", "")).startswith("370x110")

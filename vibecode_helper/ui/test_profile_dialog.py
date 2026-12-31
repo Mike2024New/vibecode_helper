@@ -6,6 +6,8 @@ import customtkinter as ctk
 class TestProfileDialog(ctk.CTkToplevel):
     """Модальное окно создания или редактирования профиля запуска тестов (.venv + папка)."""
 
+    __test__ = False
+
     def __init__(self, parent, profile: dict | None = None):
         super().__init__(parent)
         self.parent_app = parent
